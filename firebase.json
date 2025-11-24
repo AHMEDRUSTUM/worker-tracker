@@ -1,0 +1,49 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "workertracker-f2358",
+          "appId": "1:728238445272:android:356ea7eb2ea79086707dad",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "workertracker-f2358",
+          "configurations": {
+            "android": "1:728238445272:android:356ea7eb2ea79086707dad",
+            "ios": "1:728238445272:ios:a378f54f8cc1adfe707dad",
+            "macos": "1:728238445272:ios:a378f54f8cc1adfe707dad",
+            "web": "1:728238445272:web:0c52bca6fdd6ecec707dad",
+            "windows": "1:728238445272:web:e025de3ba8576c4e707dad"
+          }
+        }
+      }
+    }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ]
+    }
+  ],
+  "firestore": {
+    "database": "(default)",
+    "location": "europe-west3",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "functions": { "port": 5001 },
+    "firestore": { "port": 8080 },
+    "ui": { "enabled": true, "port": 4000 }
+  }
+}

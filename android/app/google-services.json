@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "728238445272",
+    "project_id": "workertracker-f2358",
+    "storage_bucket": "workertracker-f2358.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:728238445272:android:356ea7eb2ea79086707dad",
+        "android_client_info": {
+          "package_name": "com.example.worker_tracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDQUPrbFZ_nFuDmGpKHy8q9bJ4o1bc5ilQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
