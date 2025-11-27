@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 import 'package:worker_tracker/domain/entities/user_doc.dart';
 import 'package:worker_tracker/presentation/pages/auth/calm_sign_in_page.dart';
@@ -19,6 +20,8 @@ void main() async {
 
   // تهيئة Firebase
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // 👈 هذا السطر هو الحل، يقوم بتحميل بيانات اللغة العربية
+  await initializeDateFormatting('ar', null);
 
   // ✅ جرّب أولاً Hybrid Composition (أكثر استقرارًا غالبًا)
   if (Platform.isAndroid) {

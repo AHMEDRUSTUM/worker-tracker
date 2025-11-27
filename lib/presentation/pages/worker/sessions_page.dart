@@ -1,85 +1,91 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' as intl; // لتنسيق التواريخ بشكل احترافي
 
 import '../../../core/utils/time_utils.dart';
 import '../../../domain/entities/session.dart';
 import '../../providers/fake_auth_provider.dart';
-import '../../providers/repository_providers.dart';
 import '../../providers/data_watch_providers.dart';
 
 class WorkerSessionsPage extends ConsumerWidget {
   const WorkerSessionsPage({super.key});
 
-  Future<String?> _resolveWorkerId(WidgetRef ref) async {
-    final appUser = ref.read(authControllerProvider);
-    if (appUser == null) return null;
-
-    final usersRepo = ref.read(usersRepoProvider);
-    final u = await usersRepo.getUser(appUser.uid);
-    return u?.workerId; // = uid
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return FutureBuilder<String?>(
-      future: _resolveWorkerId(ref),
-      builder: (ctx, snap) {
-        if (snap.connectionState != ConnectionState.done) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
-        }
-        final workerId = snap.data;
-        if (workerId == null) {
-          return const Scaffold(body: Center(child: Text('لا يمكن تحديد هوية العامل.')));
-        }
-        return _WorkerSessionsContent(workerId: workerId);
-      },
-    );
-  }
-}
+    // 1. الحصول على هوية العامل بشكل متزامن إذا أمكن
+    final authState = ref.watch(authControllerProvider);
+    
+    // إذا لم يكن هناك مستخدم مسجل، نعرض شاشة فارغة أو تحميل
+    if (authState == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
 
-class _WorkerSessionsContent extends ConsumerWidget {
-  final String workerId;
-  const _WorkerSessionsContent({required this.workerId});
+    final workerId = authState.workerId ?? authState.uid;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
+    // 2. مراقبة الجلسات
     final sessionsAsync = ref.watch(sessionsByWorkerProvider(workerId));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('جلساتي')),
+      backgroundColor: Colors.grey.shade50, // خلفية فاتحة عصرية
+      appBar: AppBar(
+        title: const Text('سجل الحضور والانصراف'),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        elevation: 0,
+        titleTextStyle: const TextStyle(
+            color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 20),
+        iconTheme: const IconThemeData(color: Colors.black87),
+      ),
       body: sessionsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطأ: $e')),
-        data: (sessions) {
-          sessions.sort((a, b) => b.startedAt.compareTo(a.startedAt));
+        error: (e, _) => Center(child: Text('حدث خطأ: $e')),
+        data: (originalSessions) {
+          if (originalSessions.isEmpty) {
+            return _buildEmptyState();
+          }
 
+          // 3. معالجة البيانات (Business Logic)
+          // نقوم بإنشاء نسخة لترتيبها حتى لا نعدل القائمة الأصلية
+          final sessions = List<Session>.of(originalSessions)
+            ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+
+          // حساب الإجماليات
           final now = DateTime.now();
           final todaySeconds = sessions
-              .where((s) =>
-                  s.startedAt.year == now.year &&
-                  s.startedAt.month == now.month &&
-                  s.startedAt.day == now.day)
+              .where((s) => _isSameDay(s.startedAt, now))
               .fold<int>(0, (sum, s) => sum + s.effectiveSeconds);
 
           final weekSeconds = sessions
-              .where((s) => s.startedAt.isAfter(now.subtract(const Duration(days: 7))))
+              .where((s) =>
+                  s.startedAt.isAfter(now.subtract(const Duration(days: 7))))
               .fold<int>(0, (sum, s) => sum + s.effectiveSeconds);
 
-          return Column(
-            children: [
-              _TotalsBar(
-                today: TimeUtils.formatHmFromSeconds(todaySeconds),
-                week: TimeUtils.formatHmFromSeconds(weekSeconds),
+          // تجميع الجلسات حسب اليوم للعرض (Grouping)
+          final groupedSessions = _groupSessionsByDate(sessions);
+
+          return CustomScrollView(
+            slivers: [
+              // قسم الإحصائيات العلوية
+              SliverToBoxAdapter(
+                child: _StatsHeader(
+                  todaySeconds: todaySeconds,
+                  weekSeconds: weekSeconds,
+                ),
               ),
-              const Divider(height: 1),
-              Expanded(
-                child: sessions.isEmpty
-                    ? const Center(child: Text('لا توجد جلسات بعد.'))
-                    : ListView.separated(
-                        itemCount: sessions.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (_, i) => _SessionTile(s: sessions[i]),
-                      ),
+              
+              // عرض القائمة مجمعة حسب التاريخ
+              SliverPadding(
+                padding: const EdgeInsets.only(bottom: 20),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final dateKey = groupedSessions.keys.elementAt(index);
+                      final daySessions = groupedSessions[dateKey]!;
+                      return _DaySection(date: dateKey, sessions: daySessions);
+                    },
+                    childCount: groupedSessions.length,
+                  ),
+                ),
               ),
             ],
           );
@@ -87,74 +93,288 @@ class _WorkerSessionsContent extends ConsumerWidget {
       ),
     );
   }
-}
 
-class _TotalsBar extends StatelessWidget {
-  final String today;
-  final String week;
-  const _TotalsBar({required this.today, required this.week});
+  // دالة مساعدة لمقارنة الأيام
+  bool _isSameDay(DateTime a, DateTime b) {
+    return a.year == b.year && a.month == b.month && a.day == b.day;
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Row(
+  // تجميع الجلسات في Map حسب التاريخ (بدون الوقت)
+  Map<DateTime, List<Session>> _groupSessionsByDate(List<Session> sessions) {
+    final Map<DateTime, List<Session>> groups = {};
+    for (var s in sessions) {
+      final date = DateTime(s.startedAt.year, s.startedAt.month, s.startedAt.day);
+      if (groups[date] == null) groups[date] = [];
+      groups[date]!.add(s);
+    }
+    return groups;
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _chip(label: 'اليوم', value: today, color: Colors.teal),
-          const SizedBox(width: 12),
-          _chip(label: 'آخر 7 أيام', value: week, color: Colors.indigo),
+          Icon(Icons.history_toggle_off, size: 80, color: Colors.grey.shade300),
+          const SizedBox(height: 16),
+          Text(
+            'لا يوجد سجل حضور بعد',
+            style: TextStyle(fontSize: 18, color: Colors.grey.shade600),
+          ),
         ],
       ),
     );
   }
+}
 
-  Widget _chip({required String label, required String value, required MaterialColor color}) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: color.withOpacity(.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.shade200),
+// -----------------------------------------------------------------------------
+// Widgets Components (مكونات الواجهة)
+// -----------------------------------------------------------------------------
+
+class _StatsHeader extends StatelessWidget {
+  final int todaySeconds;
+  final int weekSeconds;
+
+  const _StatsHeader({required this.todaySeconds, required this.weekSeconds});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withOpacity(0.03),
+              offset: const Offset(0, 4),
+              blurRadius: 10),
+        ],
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _StatCard(
+              label: 'ساعات اليوم',
+              value: TimeUtils.formatHmFromSeconds(todaySeconds),
+              icon: Icons.today,
+              color: Colors.teal,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _StatCard(
+              label: 'آخر 7 أيام',
+              value: TimeUtils.formatHmFromSeconds(weekSeconds),
+              icon: Icons.date_range,
+              color: Colors.indigo,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  final MaterialColor color;
+
+  const _StatCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: color.shade50,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.shade100),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 20, color: color.shade700),
+              const SizedBox(width: 8),
+              Text(label,
+                  style: TextStyle(
+                      color: color.shade800, fontWeight: FontWeight.w500)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: color.shade900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DaySection extends StatelessWidget {
+  final DateTime date;
+  final List<Session> sessions;
+
+  const _DaySection({required this.date, required this.sessions});
+
+  @override
+  Widget build(BuildContext context) {
+    // تنسيق التاريخ (مثال: الاثنين، 27 نوفمبر)
+    final dateStr = intl.DateFormat.yMMMMEEEEd('ar').format(date);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
+          child: Text(
+            dateStr,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey.shade600,
+            ),
+          ),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        ...sessions.map((s) => _SessionCard(s: s)),
+      ],
+    );
+  }
+}
+
+class _SessionCard extends StatelessWidget {
+  final Session s;
+  const _SessionCard({required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    final isOngoing = s.endedAt == null;
+    final duration = TimeUtils.formatHmFromSeconds(s.effectiveSeconds);
+    
+    // تنسيق الوقت (مثال: 08:30 AM)
+    final timeFormat = intl.DateFormat.jm('ar'); 
+    final startStr = timeFormat.format(s.startedAt);
+    final endStr = s.endedAt != null ? timeFormat.format(s.endedAt!) : '—';
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: IntrinsicHeight(
+        child: Row(
           children: [
-            Text(label, style: TextStyle(color: color.shade800)),
-            const SizedBox(height: 6),
-            Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: color.shade900)),
+            // الشريط الجانبي الملون
+            Container(
+              width: 6,
+              decoration: BoxDecoration(
+                color: isOngoing ? Colors.green : Colors.grey.shade400,
+                borderRadius: const BorderRadius.only(
+                  topRight: Radius.circular(12),
+                  bottomRight: Radius.circular(12),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        // وقت البدء والانتهاء
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildTimeRow(Icons.login, 'دخول', startStr),
+                            const SizedBox(height: 8),
+                            _buildTimeRow(Icons.logout, 'خروج', endStr),
+                          ],
+                        ),
+                        
+                        // مدة الجلسة والحالة
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                             Text(
+                              duration,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black87,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: isOngoing
+                                    ? Colors.green.withOpacity(0.1)
+                                    : Colors.grey.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                isOngoing ? 'جارية الان' : 'مكتملة',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: isOngoing
+                                      ? Colors.green
+                                      : Colors.grey.shade700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
-}
 
-class _SessionTile extends StatelessWidget {
-  final Session s;
-  const _SessionTile({required this.s});
-
-  @override
-  Widget build(BuildContext context) {
-    final started = '${s.startedAt.year}-${s.startedAt.month.toString().padLeft(2, '0')}-${s.startedAt.day.toString().padLeft(2, '0')} '
-        '${s.startedAt.hour.toString().padLeft(2, '0')}:${s.startedAt.minute.toString().padLeft(2, '0')}';
-    final ended = s.endedAt == null
-        ? '—'
-        : '${s.endedAt!.hour.toString().padLeft(2, '0')}:${s.endedAt!.minute.toString().padLeft(2, '0')}';
-    final eff = TimeUtils.formatHmFromSeconds(s.effectiveSeconds);
-    final statusText = s.endedAt == null ? 'جارية' : 'منتهية';
-
-    return ListTile(
-      leading: CircleAvatar(
-        backgroundColor: Colors.teal.withOpacity(.15),
-        child: Icon(
-          s.endedAt == null ? Icons.play_arrow : Icons.stop,
-          color: Colors.teal.shade800,
+  Widget _buildTimeRow(IconData icon, String label, String time) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: Colors.grey.shade400),
+        const SizedBox(width: 6),
+        Text(
+          time,
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            color: Colors.black87,
+          ),
         ),
-      ),
-      title: Text('بدأت: $started'),
-      subtitle: Text('انتهت: $ended • الحالة: $statusText'),
-      trailing: Text(eff, style: const TextStyle(fontWeight: FontWeight.bold)),
+      ],
     );
   }
 }
