@@ -7,7 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:worker_tracker/core/utils/time_utils.dart';
 
-import '../../../providers/data_watch_providers.dart'; // approvedWorkersUsersProvider
+import '../../../providers/data_watch_providers.dart';
 import '../../../providers/reports_providers.dart';
 import '../../../../domain/repositories/reports_repository.dart';
 import '../../../../domain/entities/daily_report.dart';
@@ -20,7 +20,7 @@ class AdminReportsPage extends ConsumerStatefulWidget {
 }
 
 class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
-  DateTime _from = DateTime.now();
+  DateTime _from = DateTime.now().subtract(const Duration(days: 7)); // افتراضياً آخر أسبوع
   DateTime _to = DateTime.now();
   String? _workerId;
 
@@ -32,27 +32,25 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
       firstDate: DateTime(2023, 1, 1),
       lastDate: DateTime.now().add(const Duration(days: 365)),
       initialDateRange: DateTimeRange(start: _from, end: _to),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(primary: Colors.black87),
+          ),
+          child: child!,
+        );
+      },
     );
     if (picked != null) {
       setState(() {
-        _from = DateTime(
-          picked.start.year,
-          picked.start.month,
-          picked.start.day,
-        );
-        _to = DateTime(picked.end.year, picked.end.month, picked.end.day);
+        _from = picked.start;
+        _to = picked.end;
       });
     }
   }
 
   Future<void> _exportCsv(List<DailyReport> list) async {
-    final headers = [
-      'workerId',
-      'date',
-      'effective(hh:mm)',
-      'seconds',
-      'sessions',
-    ];
+    final headers = ['Worker ID', 'Date', 'Effective Time', 'Seconds', 'Sessions Count'];
     final rows = <List<String>>[];
     for (final r in list) {
       final y = r.yyyymmdd ~/ 10000;
@@ -75,10 +73,10 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
     final bytes = Uint8List.fromList(utf8.encode(csv.toString()));
     final file = XFile.fromData(
       bytes,
-      name: 'reports.csv',
+      name: 'reports_${DateFormat('yyyyMMdd').format(_from)}_${DateFormat('yyyyMMdd').format(_to)}.csv',
       mimeType: 'text/csv',
     );
-    await Share.shareXFiles([file], text: 'Daily Reports');
+    await Share.shareXFiles([file], text: 'Daily Reports CSV');
   }
 
   @override
@@ -90,222 +88,141 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
       workerId: _workerId,
     );
     final reportsA = ref.watch(adminReportsProvider(query));
-    final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('تقارير الحضور اليومية')),
+      backgroundColor: Colors.grey.shade50,
+      appBar: AppBar(
+        title: const Text('التقارير والإحصائيات'),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        elevation: 0,
+        titleTextStyle: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 20),
+        iconTheme: const IconThemeData(color: Colors.black87),
+      ),
       body: Column(
         children: [
-          // فلاتر — تتبدّل بين صف/عمود حسب عرض الشاشة
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final isNarrow = constraints.maxWidth < 560; // حد بسيط للموبايل
-                if (isNarrow) {
-                  // عرض ضيّق: عمودي (بدون Expanded لتفادي أخطاء القيود)
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.date_range),
-                        label: Text(
-                          '${DateFormat('yyyy-MM-dd').format(_from)} → ${DateFormat('yyyy-MM-dd').format(_to)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onPressed: _pickRange,
-                      ),
-                      const SizedBox(height: 8),
-                      usersA.when(
-                        loading:
-                            () => const SizedBox(
-                              height: 48,
-                              child: Center(child: CircularProgressIndicator()),
-                            ),
-                        error: (e, _) => Text('خطأ بالمستخدمين: $e'),
-                        data: (users) {
-                          return DropdownButtonFormField<String?>(
-                            value: _workerId,
-                            isExpanded: true, // يمنع القصّ الأُفقي
-                            items: [
-                              const DropdownMenuItem(
-                                value: null,
-                                child: Text('كلّ العمّال'),
-                              ),
-                              ...users.map(
-                                (u) => DropdownMenuItem(
-                                  value: u.uid,
-                                  child: Text(
-                                    '${u.firstName} ${u.lastName} (${u.uid.substring(0, 6)}…)',
-                                  ),
-                                ),
-                              ),
-                            ],
-                            onChanged: (v) => setState(() => _workerId = v),
-                            decoration: const InputDecoration(
-                              labelText: 'العامل',
-                              border: OutlineInputBorder(),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  );
-                } else {
-                  // عرض واسع: صف كما هو مع Expanded
-                  return Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.date_range),
-                          label: Text(
-                            '${DateFormat('yyyy-MM-dd').format(_from)} → ${DateFormat('yyyy-MM-dd').format(_to)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+          // 1. قسم الفلاتر (Filters Section)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4)),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // اختيار التاريخ
+                InkWell(
+                  onTap: _pickRange,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade300),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.date_range, color: Colors.blueAccent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '${DateFormat('yyyy-MM-dd').format(_from)}   إلى   ${DateFormat('yyyy-MM-dd').format(_to)}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          onPressed: _pickRange,
+                        ),
+                        const Icon(Icons.arrow_drop_down, color: Colors.grey),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                
+                // اختيار العامل
+                usersA.when(
+                  loading: () => const LinearProgressIndicator(),
+                  error: (e, _) => Text('خطأ: $e', style: const TextStyle(color: Colors.red)),
+                  data: (users) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey.shade300),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String?>(
+                          value: _workerId,
+                          isExpanded: true,
+                          hint: const Text('تصفية حسب العامل'),
+                          icon: const Icon(Icons.person_search_outlined),
+                          items: [
+                            const DropdownMenuItem(value: null, child: Text('عرض الكل')),
+                            ...users.map((u) => DropdownMenuItem(
+                                  value: u.uid,
+                                  child: Text('${u.firstName} ${u.lastName}'),
+                                )),
+                          ],
+                          onChanged: (v) => setState(() => _workerId = v),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 2,
-                        child: usersA.when(
-                          loading:
-                              () => const SizedBox(
-                                height: 48,
-                                child: Center(
-                                  child: CircularProgressIndicator(),
-                                ),
-                              ),
-                          error: (e, _) => Text('خطأ بالمستخدمين: $e'),
-                          data: (users) {
-                            return DropdownButtonFormField<String?>(
-                              value: _workerId,
-                              isExpanded: true,
-                              items: [
-                                const DropdownMenuItem(
-                                  value: null,
-                                  child: Text('كلّ العمّال'),
-                                ),
-                                ...users.map(
-                                  (u) => DropdownMenuItem(
-                                    value: u.uid,
-                                    child: Text(
-                                      '${u.firstName} ${u.lastName} (${u.uid.substring(0, 6)}…)',
-                                    ),
-                                  ),
-                                ),
-                              ],
-                              onChanged: (v) => setState(() => _workerId = v),
-                              decoration: const InputDecoration(
-                                labelText: 'العامل',
-                                border: OutlineInputBorder(),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  );
-                }
-              },
+                    );
+                  },
+                ),
+              ],
             ),
           ),
-          const Divider(height: 1),
 
-          // قائمة التقارير
+          // 2. قائمة النتائج
           Expanded(
             child: reportsA.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('خطأ: $e')),
               data: (list) {
-                // جهّز خريطة uid -> الاسم الكامل من مزوّد المستخدمين
+                // حساب الإجمالي
+                final totalSec = list.fold<int>(0, (s, r) => s + r.effectiveSeconds);
+                
+                // تجهيز خريطة الأسماء
                 final usersMap = usersA.maybeWhen(
-                  data:
-                      (users) => {
-                        for (final u in users)
-                          u.uid:
-                              [u.firstName, u.lastName]
-                                  .where((s) => s.trim().isNotEmpty)
-                                  .join(' ')
-                                  .trim(),
-                      },
-                  orElse: () => const <String, String>{},
+                  data: (users) => {
+                    for (final u in users) u.uid: '${u.firstName} ${u.lastName}'.trim()
+                  },
+                  orElse: () => <String, String>{},
                 );
 
-                final totalSec = list.fold<int>(
-                  0,
-                  (s, r) => s + r.effectiveSeconds,
-                );
+                if (list.isEmpty) {
+                  return _buildEmptyState();
+                }
 
                 return Column(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                      color: cs.surfaceContainerHighest,
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'الإجمالي: ${TimeUtils.formatHmFromSeconds(totalSec)}',
-                            ),
-                          ),
-                          FilledButton.icon(
-                            onPressed:
-                                list.isEmpty ? null : () => _exportCsv(list),
-                            icon: const Icon(Icons.ios_share),
-                            label: const Text('تصدير CSV'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1),
+                    // شريط الملخص
+                    _SummaryBar(totalSeconds: totalSec, onExport: () => _exportCsv(list)),
+                    
+                    // القائمة
                     Expanded(
-                      child:
-                          list.isEmpty
-                              ? const Center(
-                                child: Text('لا نتائج ضمن الفلترة.'),
-                              )
-                              : ListView.separated(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                ),
-                                itemCount: list.length,
-                                separatorBuilder:
-                                    (_, __) => const Divider(height: 1),
-                                itemBuilder: (_, i) {
-                                  final r = list[i];
-                                  final y = r.yyyymmdd ~/ 10000;
-                                  final m = (r.yyyymmdd % 10000) ~/ 100;
-                                  final d = (r.yyyymmdd % 100);
-                                  final dateStr = DateFormat(
-                                    'yyyy-MM-dd',
-                                  ).format(DateTime(y, m, d));
+                      child: ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: list.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        itemBuilder: (_, i) {
+                          final r = list[i];
+                          final name = usersMap[r.workerId] ?? 'معرف: ${r.workerId.substring(0, 4)}...';
+                          
+                          // تحويل التاريخ من YYYYMMDD
+                          final y = r.yyyymmdd ~/ 10000;
+                          final m = (r.yyyymmdd % 10000) ~/ 100;
+                          final d = (r.yyyymmdd % 100);
+                          final date = DateTime(y, m, d);
 
-                                  final displayName =
-                                      (usersMap[r.workerId]?.isNotEmpty == true)
-                                          ? usersMap[r.workerId]!
-                                          : '${r.workerId}${r.workerId.length > 6 ? ' (${r.workerId.substring(0, 6)}…)' : ''}';
-
-                                  return ListTile(
-                                    leading: CircleAvatar(
-                                      child: Text(dateStr.substring(8, 10)),
-                                    ),
-                                    title: Text('$dateStr — $displayName'),
-                                    subtitle: Text('جلسات: ${r.sessionsCount}'),
-                                    trailing: Text(
-                                      TimeUtils.formatHmFromSeconds(
-                                        r.effectiveSeconds,
-                                      ),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
+                          return _ReportCard(
+                            report: r,
+                            workerName: name,
+                            date: date,
+                          );
+                        },
+                      ),
                     ),
                   ],
                 );
@@ -313,6 +230,165 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.bar_chart_rounded, size: 80, color: Colors.grey.shade300),
+          const SizedBox(height: 16),
+          Text(
+            'لا توجد بيانات للفترة المحددة',
+            style: TextStyle(fontSize: 18, color: Colors.grey.shade500),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Widgets
+// -----------------------------------------------------------------------------
+
+class _SummaryBar extends StatelessWidget {
+  final int totalSeconds;
+  final VoidCallback onExport;
+
+  const _SummaryBar({required this.totalSeconds, required this.onExport});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      color: Colors.blueAccent.withOpacity(0.1),
+      child: Row(
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('إجمالي الساعات', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+              const SizedBox(height: 4),
+              Text(
+                TimeUtils.formatHmFromSeconds(totalSeconds),
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.blueAccent),
+              ),
+            ],
+          ),
+          const Spacer(),
+          ElevatedButton.icon(
+            onPressed: onExport,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            icon: const Icon(Icons.download_rounded, size: 18),
+            label: const Text('تصدير CSV'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportCard extends StatelessWidget {
+  final DailyReport report;
+  final String workerName;
+  final DateTime date;
+
+  const _ReportCard({
+    required this.report,
+    required this.workerName,
+    required this.date,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final dateStr = DateFormat('EEEE, d MMM', 'ar').format(date); // تأكد من دعم العربية
+    
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 8, offset: const Offset(0, 2)),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            // أيقونة التاريخ
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    DateFormat('d').format(date),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    DateFormat('MMM').format(date),
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 16),
+            
+            // التفاصيل
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    workerName,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(Icons.calendar_today, size: 12, color: Colors.grey.shade500),
+                      const SizedBox(width: 4),
+                      Text(dateStr, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                      const SizedBox(width: 12),
+                      Icon(Icons.refresh, size: 12, color: Colors.grey.shade500),
+                      const SizedBox(width: 4),
+                      Text('${report.sessionsCount} جلسات', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            // المدة الزمنية
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.green.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                TimeUtils.formatHmFromSeconds(report.effectiveSeconds),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.green.shade800,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

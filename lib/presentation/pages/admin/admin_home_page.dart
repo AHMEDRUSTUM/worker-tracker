@@ -1,13 +1,12 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:worker_tracker/presentation/pages/admin/pending/pending_page.dart';
 import 'package:worker_tracker/presentation/pages/admin/reports/admin_reports_page.dart';
 import '../../providers/fake_auth_provider.dart';
 import '../../providers/data_watch_providers.dart';
 import '../../widgets/stats_card.dart';
 import '../../widgets/admin_workers_map.dart';
 
-import 'admin_pending_page.dart';
 import 'sites/sites_page.dart';
 import 'workers/workers_page.dart';
 import 'tasks/admin_tasks_page.dart';
