@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/site.dart';
 import '../../domain/entities/worker.dart';
@@ -41,4 +42,10 @@ final sitesProvider = StreamProvider<List<Site>>((ref) {
 /// العمال (Alias)
 final workersProvider = StreamProvider<List<Worker>>((ref) {
   return ref.watch(workersRepoProvider).watchWorkers();
+});
+final presenceStreamProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
+  return FirebaseFirestore.instance
+      .collection('presence')
+      .snapshots()
+      .map((snapshot) => snapshot.docs.map((doc) => doc.data()).toList());
 });

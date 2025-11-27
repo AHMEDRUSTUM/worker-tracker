@@ -68,11 +68,25 @@ class AdminHomePage extends ConsumerWidget {
               // 1. قسم الترحيب والوظائف (في المنتصف)
               Column(
                 children: [
-                  const CircleAvatar(
-                    radius: 35,
-                    backgroundColor: Colors.white,
-                    backgroundImage: AssetImage('assets/admin_avatar.png'), // يمكن استبدالها بأيقونة
-                    child: Icon(Icons.person, size: 40, color: Colors.blueGrey),
+// استبدل الجزء القديم بهذا
+                  Container(
+                    padding: const EdgeInsets.all(4), // حدود بيضاء
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, 4))
+                      ],
+                    ),
+                    child: CircleAvatar(
+                      radius: 35,
+                      backgroundColor: Colors.blueGrey.shade50, // لون خلفية هادئ
+                      child: const Icon(
+                        Icons.person, // أيقونة معبرة للأدمن
+                        size: 35,
+                        color: Colors.blueGrey,
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 12),
                   const Text(
@@ -172,31 +186,7 @@ class AdminHomePage extends ConsumerWidget {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(24),
-                  child: Stack(
-                    children: [
-                      const AdminWorkersMap(height: double.infinity),
-                      // زر عائم فوق الخريطة
-                      Positioned(
-                        right: 12,
-                        bottom: 12,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.95),
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 4)],
-                          ),
-                          child: Row(
-                            children: const [
-                              Icon(Icons.circle, size: 8, color: Colors.green),
-                              SizedBox(width: 6),
-                              Text('تحديث حي', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
-                            ],
-                          ),
-                        ),
-                      )
-                    ],
-                  ),
+                  child: const AdminWorkersMap(height: double.infinity),
                 ),
               ),
 
