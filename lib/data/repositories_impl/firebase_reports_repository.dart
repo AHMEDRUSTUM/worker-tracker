@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-
 import '../../domain/entities/daily_report.dart';
 import '../../domain/repositories/reports_repository.dart';
 
@@ -7,81 +6,60 @@ class FirebaseReportsRepository implements ReportsRepository {
   final FirebaseFirestore _db;
   FirebaseReportsRepository(this._db);
 
+  // 1. الاسم الصحيح للمجموعة (كما في الصورة السابقة)
   CollectionReference<Map<String, dynamic>> get _col =>
-      _db.collection('reports');
+      _db.collection('daily_reports');
 
-  int _asIntYmd(dynamic v) {
+  // --- دوال مساعدة لتحويل البيانات بأمان ---
+  int _asInt(dynamic v) {
     if (v is int) return v;
-    if (v is String) {
-      final p = int.tryParse(v);
-      if (p != null) return p;
-    }
-    return 0;
-  }
-
-  int _asIntSeconds(dynamic v) {
-    if (v is num) return v.toInt();
-    if (v is String) {
-      final p = int.tryParse(v);
-      if (p != null) return p;
-    }
-    return 0;
-  }
-
-  int _asIntCount(dynamic v) {
-    if (v is num) return v.toInt();
-    if (v is String) {
-      final p = int.tryParse(v);
-      if (p != null) return p;
-    }
+    if (v is double) return v.toInt();
+    if (v is String) return int.tryParse(v) ?? 0;
     return 0;
   }
 
   DailyReport _fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
     final m = d.data() ?? const {};
-
-    // yyyymmdd قد يأتي نصًا أو رقمًا
-    final ymd = _asIntYmd(m['yyyymmdd'] ?? m['yyyymmddStr']);
-
-    // قد تجد كلا الحقلين (حسب المصدر): نأخذ الأكبر لضمان الدقّة
-    final eff = _asIntSeconds(m['effectiveSeconds']);
-    final tot = _asIntSeconds(m['totalSeconds']);
-    final seconds = (eff > 0 || tot > 0) ? (eff > tot ? eff : tot) : 0;
-
-    // sessions أو sessionsCount
-    final sessions = _asIntCount(m['sessionsCount'] ?? m['sessions']);
-
+    
     return DailyReport(
       id: d.id,
       workerId: (m['workerId'] as String?) ?? '',
-      yyyymmdd: ymd,
-      effectiveSeconds: seconds,
-      sessionsCount: sessions,
+      yyyymmdd: _asInt(m['yyyymmdd']),
+      effectiveSeconds: _asInt(m['effectiveSeconds']),
+      sessionsCount: _asInt(m['sessionsCount']),
       updatedAt: (m['updatedAt'] as Timestamp?)?.toDate(),
     );
   }
 
+  // ✅ 2. تنفيذ الدالة المطلوبة watchReports (Stream)
   @override
   Stream<List<DailyReport>> watchReports(ReportsQuery q) {
-    // نبقي where بسيطة لتفادي تعارض أنواع yyyymmdd (نفلتر بالتاريخ في العميل)
-    Query<Map<String, dynamic>> query = _col;
+    try {
+      Query<Map<String, dynamic>> query = _col;
 
-    if (q.workerId != null && q.workerId!.isNotEmpty) {
-      query = query.where('workerId', isEqualTo: q.workerId);
+      // أ. فلترة حسب العامل
+      if (q.workerId != null && q.workerId!.isNotEmpty) {
+        query = query.where('workerId', isEqualTo: q.workerId);
+      }
+
+      // ب. فلترة حسب التاريخ (من وإلى)
+      // هذا يضمن جلب البيانات المطلوبة فقط
+      query = query
+          .where('yyyymmdd', isGreaterThanOrEqualTo: q.fromYmd)
+          .where('yyyymmdd', isLessThanOrEqualTo: q.toYmd);
+
+      // ج. الترتيب (الأحدث أولاً)
+      query = query.orderBy('yyyymmdd', descending: true);
+
+      // د. إرجاع Stream
+      return query.snapshots().map((snapshot) {
+        return snapshot.docs.map(_fromDoc).toList();
+      });
+      
+    } catch (e) {
+      print("********************************************************Error watching reports: $e");
+      // في حالة حدوث خطأ، نرجع قائمة فارغة أو نرمي الخطأ
+      return Stream.error(e);
     }
-
-    query = query.orderBy('updatedAt', descending: true).limit(q.limit);
-
-    return query.snapshots().map((snap) {
-      final all = snap.docs.map(_fromDoc).toList();
-
-      final filtered =
-          all
-              .where((r) => r.yyyymmdd >= q.fromYmd && r.yyyymmdd <= q.toYmd)
-              .toList();
-
-      filtered.sort((a, b) => b.yyyymmdd.compareTo(a.yyyymmdd));
-      return filtered;
-    });
   }
 }

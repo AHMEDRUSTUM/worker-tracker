@@ -20,7 +20,7 @@ class AdminReportsPage extends ConsumerStatefulWidget {
 }
 
 class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
-  DateTime _from = DateTime.now().subtract(const Duration(days: 7)); // افتراضياً آخر أسبوع
+  DateTime _from = DateTime.now().subtract(const Duration(days: 7)); 
   DateTime _to = DateTime.now();
   String? _workerId;
 
@@ -49,27 +49,33 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
     }
   }
 
-  Future<void> _exportCsv(List<DailyReport> list) async {
-    final headers = ['Worker ID', 'Date', 'Effective Time', 'Seconds', 'Sessions Count'];
+  Future<void> _exportCsv(List<DailyReport> list, Map<String, String> workerNames) async {
+    final headers = ['Worker Name', 'Date', 'Effective Time', 'Seconds', 'Sessions Count'];
     final rows = <List<String>>[];
     for (final r in list) {
       final y = r.yyyymmdd ~/ 10000;
       final m = (r.yyyymmdd % 10000) ~/ 100;
       final d = (r.yyyymmdd % 100);
       final dateStr = DateFormat('yyyy-MM-dd').format(DateTime(y, m, d));
+      
+      final name = workerNames[r.workerId] ?? 'Unknown (${r.workerId})';
+
       rows.add([
-        r.workerId,
+        name, 
         dateStr,
         TimeUtils.formatHmFromSeconds(r.effectiveSeconds),
         '${r.effectiveSeconds}',
         '${r.sessionsCount}',
       ]);
     }
+
     final csv = StringBuffer();
+    csv.write('\uFEFF'); 
     csv.writeln(headers.join(','));
     for (final row in rows) {
       csv.writeln(row.map((c) => '"${c.replaceAll('"', '""')}"').join(','));
     }
+    
     final bytes = Uint8List.fromList(utf8.encode(csv.toString()));
     final file = XFile.fromData(
       bytes,
@@ -101,7 +107,7 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
       ),
       body: Column(
         children: [
-          // 1. قسم الفلاتر (Filters Section)
+          // 1. قسم الفلاتر
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -174,16 +180,14 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
             ),
           ),
 
-          // 2. قائمة النتائج
+          // 2. النتائج
           Expanded(
             child: reportsA.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('خطأ: $e')),
               data: (list) {
-                // حساب الإجمالي
                 final totalSec = list.fold<int>(0, (s, r) => s + r.effectiveSeconds);
                 
-                // تجهيز خريطة الأسماء
                 final usersMap = usersA.maybeWhen(
                   data: (users) => {
                     for (final u in users) u.uid: '${u.firstName} ${u.lastName}'.trim()
@@ -197,10 +201,11 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
 
                 return Column(
                   children: [
-                    // شريط الملخص
-                    _SummaryBar(totalSeconds: totalSec, onExport: () => _exportCsv(list)),
+                    _SummaryBar(
+                      totalSeconds: totalSec, 
+                      onExport: () => _exportCsv(list, usersMap)
+                    ),
                     
-                    // القائمة
                     Expanded(
                       child: ListView.separated(
                         padding: const EdgeInsets.all(16),
@@ -210,7 +215,6 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
                           final r = list[i];
                           final name = usersMap[r.workerId] ?? 'معرف: ${r.workerId.substring(0, 4)}...';
                           
-                          // تحويل التاريخ من YYYYMMDD
                           final y = r.yyyymmdd ~/ 10000;
                           final m = (r.yyyymmdd % 10000) ~/ 100;
                           final d = (r.yyyymmdd % 100);
@@ -310,7 +314,7 @@ class _ReportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dateStr = DateFormat('EEEE, d MMM', 'ar').format(date); // تأكد من دعم العربية
+    final dateStr = DateFormat('yyyy-MM-dd').format(date); 
     
     return Container(
       decoration: BoxDecoration(
@@ -321,12 +325,12 @@ class _ReportCard extends StatelessWidget {
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            // أيقونة التاريخ
+            // 1. أيقونة التاريخ
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
                 color: Colors.grey.shade100,
                 borderRadius: BorderRadius.circular(10),
@@ -335,46 +339,60 @@ class _ReportCard extends StatelessWidget {
                 children: [
                   Text(
                     DateFormat('d').format(date),
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   Text(
                     DateFormat('MMM').format(date),
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             
-            // التفاصيل
+            // 2. التفاصيل (مع Wrap لمنع Overflow)
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     workerName,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                     overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
                   ),
-                  const SizedBox(height: 4),
-                  Row(
+                  const SizedBox(height: 6),
+                  
+                  Wrap(
+                    spacing: 12, 
+                    runSpacing: 4, 
                     children: [
-                      Icon(Icons.calendar_today, size: 12, color: Colors.grey.shade500),
-                      const SizedBox(width: 4),
-                      Text(dateStr, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
-                      const SizedBox(width: 12),
-                      Icon(Icons.refresh, size: 12, color: Colors.grey.shade500),
-                      const SizedBox(width: 4),
-                      Text('${report.sessionsCount} جلسات', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.calendar_today, size: 12, color: Colors.grey.shade500),
+                          const SizedBox(width: 4),
+                          Text(dateStr, style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                        ],
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.refresh, size: 12, color: Colors.grey.shade500),
+                          const SizedBox(width: 4),
+                          Text('${report.sessionsCount} جلسات', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                        ],
+                      ),
                     ],
                   ),
                 ],
               ),
             ),
 
-            // المدة الزمنية
+            // 3. الوقت
+            const SizedBox(width: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               decoration: BoxDecoration(
                 color: Colors.green.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(8),
@@ -382,6 +400,7 @@ class _ReportCard extends StatelessWidget {
               child: Text(
                 TimeUtils.formatHmFromSeconds(report.effectiveSeconds),
                 style: TextStyle(
+                  fontSize: 12,
                   fontWeight: FontWeight.bold,
                   color: Colors.green.shade800,
                 ),

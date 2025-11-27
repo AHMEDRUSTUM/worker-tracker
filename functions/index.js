@@ -1,70 +1,81 @@
-// functions/index.js — مرحلة D (الكود الكامل)
-const { onRequest } = require('firebase-functions/v2/https');
-const { onDocumentWritten } = require('firebase-functions/v2/firestore');
-const logger = require('firebase-functions/logger');
-const admin = require('firebase-admin');
-admin.initializeApp();
+/**
+ * هذا الكود هو "المحاسب الذكي" بلغة JavaScript
+ */
 
-// الاستيراد “الصحيح” مع v12
-const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
-const db = getFirestore();
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 
-exports.ping = onRequest({ region: 'europe-west3' }, (req, res) => {
-  res.status(200).send('pong');
-});
+// تهيئة التطبيق للتعامل مع قاعدة البيانات
+initializeApp();
 
 exports.onSessionWrite = onDocumentWritten(
   {
-    document: 'sessions/{sid}',
-    region: 'europe-west3',
-    timeoutSeconds: 60,
-    memory: '256MiB',
+    document: "sessions/{sessionId}", // مراقبة جدول الجلسات
+    region: "europe-west3",           // تحديد المنطقة (مهم جداً)
   },
   async (event) => {
-    try {
-      const before = event.data.before?.data() || null;
-      const after  = event.data.after?.data()  || null;
-      if (!after) return;
+    // 1. استخراج البيانات الجديدة والقديمة
+    const newDoc = event.data.after;
+    const oldDoc = event.data.before;
 
-      const workerId = after.workerId;
-      const startedAtTs = after.startedAt;
-      if (!workerId || !startedAtTs) return;
+    // إذا تم حذف الوثيقة، لا نفعل شيئاً
+    if (!newDoc.exists) return;
 
-      const startedAt =
-        startedAtTs instanceof Timestamp ? startedAtTs.toDate() : new Date(startedAtTs);
+    const newData = newDoc.data();
+    const oldData = oldDoc ? oldDoc.data() : {};
 
-      const ymdStr = startedAt.toISOString().slice(0,10).replace(/-/g,''); // "YYYYMMDD"
-      const ymdNum = Number(ymdStr);
-      const reportId = `${workerId}_${ymdStr}`;
-      const reportRef = db.collection('reports').doc(reportId);
+    // 2. قراءة الحالة (Status)
+    const currentStatus = newData.state;
+    const previousStatus = oldData.state;
 
-      const prevEff = Number(before?.effectiveSeconds ?? 0) || 0;
-      const newEff  = Number(after?.effectiveSeconds ?? 0) || 0;
-      const delta   = Math.max(0, newEff - prevEff);
+    // 3. الشرط الذكي: هل انتهت الجلسة الآن؟
+    // (الحالة الحالية ended والحالة السابقة لم تكن ended)
+    if (currentStatus === "ended" && previousStatus !== "ended") {
+      
+      const workerId = newData.workerId;
+      const effectiveSeconds = newData.effectiveSeconds || 0;
+      
+      // التعامل مع التاريخ (Firestore Timestamp to Date)
+      const endedAtTimestamp = newData.endedAt;
+      
+      if (!workerId || !endedAtTimestamp) {
+        console.log("بيانات ناقصة (workerId أو endedAt غير موجود)");
+        return;
+      }
 
-      await db.runTransaction(async (tx) => {
-        const snap = await tx.get(reportRef);
-        const base = snap.exists ? snap.data() : { workerId, yyyymmdd: ymdNum, totalSeconds: 0, sessions: 0 };
+      // تحويل التاريخ لحساب المفتاح YYYYMMDD
+      const date = endedAtTimestamp.toDate(); 
+      const yyyy = date.getFullYear();
+      // getMonth() يبدأ من 0 لذلك نضيف 1
+      const mm = String(date.getMonth() + 1).padStart(2, '0'); 
+      const dd = String(date.getDate()).padStart(2, '0');
+      
+      // النتيجة رقم مثل: 20231127
+      const yyyymmdd = parseInt(`${yyyy}${mm}${dd}`); 
 
-        const sessionsInc = before ? 0 : 1;
+      const reportId = `${yyyymmdd}_${workerId}`;
+      const db = getFirestore();
 
-        tx.set(
-          reportRef,
-          {
-            workerId,
-            yyyymmdd: ymdNum,
-            yyyymmddStr: ymdStr,
-            totalSeconds: (base.totalSeconds || 0) + delta,
-            sessions: (base.sessions || 0) + sessionsInc,
-            updatedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true }
-        );
-      });
+      // 4. تحديث التقرير (تراكمي)
+      const reportRef = db.collection("daily_reports").doc(reportId);
 
-      logger.info(`Updated report ${reportId} by +${delta}s`);
-    } catch (err) {
-      logger.error('onSessionWrite error', err);
+      // نستخدم set مع merge للتحديث أو الإنشاء
+      await reportRef.set(
+        {
+          workerId: workerId,
+          yyyymmdd: yyyymmdd,
+          // زيادة العداد بـ 1
+          sessionsCount: FieldValue.increment(1),
+          // زيادة الثواني
+          effectiveSeconds: FieldValue.increment(effectiveSeconds),
+          // تحديث وقت التعديل
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      console.log(`تم تحديث التقرير للعامل ${workerId} لتاريخ ${yyyymmdd}`);
     }
   }
 );
