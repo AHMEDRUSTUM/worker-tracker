@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -173,7 +172,6 @@ class _WorkerView extends ConsumerStatefulWidget {
   final TrackingArgs args;
 
   const _WorkerView({
-    super.key,
     required this.site,
     required this.worker,
     required this.initialPos,
@@ -194,12 +192,12 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
   // presenceRepo يحتاج ref جاهز؛ نهيئه في initState
   late final PresenceRepository presenceRepo;
 
-@override
-void initState() {
-  super.initState();
-  _pos = widget.initialPos;
-  presenceRepo = ref.read(presenceRepoProvider);
-}
+  @override
+  void initState() {
+    super.initState();
+    _pos = widget.initialPos;
+    presenceRepo = ref.read(presenceRepoProvider);
+  }
 
 
   Future<void> _applyMapStyle() async {
@@ -211,15 +209,16 @@ void initState() {
   bool _isInside(LatLng p) => GeoUtils.isInside(p.latitude, p.longitude, widget.site);
 
   /// التعامل مع الدخول/الخروج من السياج الجغرافي + تحديث الـ presence
-  Future<void> _handleGeofence(TrackingController ctrl) async {
+  Future<void> _handleGeofence({
+    required TrackingController ctrl,
+    required TrackingState tracking,
+  }) async {
     final inside = _isInside(_pos);
 
-    // نقرأ الحالة الحالية من الكنترولر (StateNotifier غالبًا ي expose state)
-    final state = ctrl.state;
-
     await _updatePresence(
-      status: state.running ? 'running' : (state.paused ? 'paused' : 'idle'),
-      sessionId: state.sessionId,
+      status:
+          tracking.running ? 'running' : (tracking.paused ? 'paused' : 'idle'),
+      sessionId: tracking.sessionId,
     );
 
     if (inside) {
@@ -295,20 +294,24 @@ void initState() {
 
     final siteCenter = LatLng(widget.site.lat, widget.site.lng);
     final inside = _isInside(_pos);
-    final cs = Theme.of(context).colorScheme;
-
     void _centerOn(LatLng p) => _map?.animateCamera(CameraUpdate.newLatLngZoom(p, 16));
 
     Future<void> _onMapTap(LatLng p) async {
       setState(() => _pos = p);
       widget.onPositionChanged(p);
-      await _handleGeofence(controller);
+      await _handleGeofence(
+        ctrl: controller,
+        tracking: ref.read(provider),
+      );
     }
 
     Future<void> _onDragEnd(LatLng p) async {
       setState(() => _pos = p);
       widget.onPositionChanged(p);
-      await _handleGeofence(controller);
+      await _handleGeofence(
+        ctrl: controller,
+        tracking: ref.read(provider),
+      );
     }
 
     Future<void> _onStart() async {
@@ -319,9 +322,7 @@ void initState() {
         return;
       }
       await controller.start();
-
-      // بعد start، نقرأ sessionId الحالي من حالة الكنترولر
-      final sid = controller.state.sessionId;
+      final sid = ref.read(provider).sessionId;
       await _updatePresence(status: 'running', sessionId: sid);
     }
 
@@ -333,7 +334,8 @@ void initState() {
         return;
       }
       await controller.resumeIfPaused();
-      await _updatePresence(status: 'running', sessionId: tracking.sessionId);
+      final latest = ref.read(provider);
+      await _updatePresence(status: 'running', sessionId: latest.sessionId);
     }
 
     Future<void> _onEnd() async {
@@ -351,163 +353,293 @@ void initState() {
       statusKey = 'paused';
     }
 
+    final workerName =
+        '${widget.worker.firstName} ${widget.worker.lastName}'.trim().replaceAll(RegExp(r"\s+"), ' ');
+    final jobTitle = widget.worker.jobTitle.isEmpty
+        ? 'فريق العمليات الميدانية'
+        : widget.worker.jobTitle;
+
     return Scaffold(
+      backgroundColor: const Color(0xFFF5F7FA),
       appBar: AppBar(
-        title: Text(
-          'العامل: ${widget.worker.firstName} ${widget.worker.lastName}',
+        backgroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              workerName.isEmpty ? 'العامل الميداني' : workerName,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              jobTitle,
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.blueGrey.shade500,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        leading: Padding(
+          padding: const EdgeInsets.all(10),
+          child: CircleAvatar(
+            backgroundColor: Colors.blueGrey.shade50,
+            child: Icon(Icons.engineering, color: Colors.blueGrey.shade700),
+          ),
         ),
         actions: [
-          IconButton(
-            tooltip: 'تسجيل الخروج',
-            icon: const Icon(Icons.logout),
-            onPressed: () async =>
-                ref.read(authControllerProvider.notifier).logout(),
-          ),
-          IconButton(
+          _AppBarMiniButton(
             tooltip: 'مهامي',
-            icon: const Icon(Icons.checklist),
-            onPressed: () {
+            icon: Icons.assignment_turned_in,
+            color: Colors.indigo,
+            onTap: () {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const WorkerTasksPage()),
               );
             },
           ),
-          IconButton(
+          _AppBarMiniButton(
             tooltip: 'جلساتي',
-            icon: const Icon(Icons.history),
-            onPressed: () {
+            icon: Icons.history,
+            color: Colors.teal,
+            onTap: () {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const WorkerSessionsPage()),
               );
             },
           ),
+          _AppBarMiniButton(
+            tooltip: 'تسجيل الخروج',
+            icon: Icons.logout,
+            color: Colors.redAccent,
+            onTap: () async =>
+                ref.read(authControllerProvider.notifier).logout(),
+          ),
         ],
       ),
-      body: Stack(
-        children: [
-          // الخريطة
-          Positioned.fill(
-            child: GoogleMap(
-              initialCameraPosition: CameraPosition(target: _pos, zoom: 15),
-              onMapCreated: (c) {
-                _map = c;
-                widget.onMapReady(c);
-                _applyMapStyle();
-              },
-              onTap: _onMapTap,
-              myLocationEnabled: false,
-              myLocationButtonEnabled: false,
-              markers: {
-                Marker(
-                  markerId: const MarkerId('worker'),
-                  position: _pos,
-                  draggable: true,
-                  onDragEnd: _onDragEnd,
-                  icon: BitmapDescriptor.defaultMarkerWithHue(
-                    inside ? BitmapDescriptor.hueGreen : BitmapDescriptor.hueRed,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _WorkerStatusCard(
+                worker: widget.worker,
+                site: widget.site,
+                inside: inside,
+                statusKey: statusKey,
+                tracking: tracking,
+              ),
+              const SizedBox(height: 20),
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.06),
+                      blurRadius: 18,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: SizedBox(
+                    height: 280,
+                    child: Stack(
+                      children: [
+                        GoogleMap(
+                          initialCameraPosition:
+                              CameraPosition(target: _pos, zoom: 15),
+                          onMapCreated: (c) {
+                            _map = c;
+                            widget.onMapReady(c);
+                            _applyMapStyle();
+                          },
+                          onTap: _onMapTap,
+                          myLocationEnabled: false,
+                          myLocationButtonEnabled: false,
+                          markers: {
+                            Marker(
+                              markerId: const MarkerId('worker'),
+                              position: _pos,
+                              draggable: true,
+                              onDragEnd: _onDragEnd,
+                              icon: BitmapDescriptor.defaultMarkerWithHue(
+                                inside
+                                    ? BitmapDescriptor.hueGreen
+                                    : BitmapDescriptor.hueRed,
+                              ),
+                            ),
+                            Marker(
+                              markerId: const MarkerId('site'),
+                              position: siteCenter,
+                              icon: BitmapDescriptor.defaultMarkerWithHue(
+                                BitmapDescriptor.hueAzure,
+                              ),
+                            ),
+                          },
+                          circles: {
+                            Circle(
+                              circleId: const CircleId('site-radius'),
+                              center: siteCenter,
+                              radius: widget.site.radiusMeters,
+                              strokeWidth: 2,
+                              fillColor: const Color(0x2200AA88),
+                              strokeColor: const Color(0xFF00AA88),
+                            ),
+                          },
+                        ),
+                        Positioned(
+                          top: 16,
+                          left: 16,
+                          right: 16,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(.92),
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.teal.withOpacity(.12),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.place_rounded,
+                                    color: Colors.teal,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        widget.site.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '(${widget.site.lat.toStringAsFixed(4)}, ${widget.site.lng.toStringAsFixed(4)}) • ${widget.site.radiusMeters.toInt()}م',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.black54,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: 18,
+                          right: 18,
+                          child: Column(
+                            children: [
+                              _MapFabButton(
+                                icon: Icons.center_focus_strong,
+                                onTap: () => _centerOn(siteCenter),
+                              ),
+                              const SizedBox(height: 12),
+                              _MapFabButton(
+                                icon: Icons.my_location,
+                                onTap: () => _centerOn(_pos),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Marker(
-                  markerId: const MarkerId('site'),
-                  position: siteCenter,
-                  icon: BitmapDescriptor.defaultMarkerWithHue(
-                    BitmapDescriptor.hueAzure,
-                  ),
-                ),
-              },
-              circles: {
-                Circle(
-                  circleId: const CircleId('site-radius'),
-                  center: siteCenter,
-                  radius: widget.site.radiusMeters,
-                  strokeWidth: 2,
-                  fillColor: const Color(0x2200AA88),
-                  strokeColor: const Color(0xFF00AA88),
-                ),
-              },
-            ),
-          ),
-
-          // أعلى: بادج الحالة + أزرار التمركز
-          Positioned(
-            top: 12,
-            right: 12,
-            left: 12,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.center,
-                    child: StatusBadge(label: statusKey),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _RoundIconBtn(
-                  icon: Icons.center_focus_strong,
-                  onTap: () => _centerOn(siteCenter),
-                ),
-                const SizedBox(width: 8),
-                _RoundIconBtn(
-                  icon: Icons.my_location,
-                  onTap: () => _centerOn(_pos),
-                  
-                ),
-              ],
-            ),
-          ),
-
-          // أسفل: بطاقة الجلسة + المؤقّت الحي + الأزرار
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: 12,
-            child: _SessionCard(
-              workerName: '${widget.worker.firstName} ${widget.worker.lastName}',
-              siteName: widget.site.name,
-              time: LiveTimer(
-                baseSeconds: baseSeconds,
-                runningSince: runningSince,
-                showSeconds: true,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
-              isRunning: tracking.running,
-              isPaused: tracking.paused,
-              canStart: tracking.sessionId == null,
-              onStart: _onStart,
-              onEnd: _onEnd,
-              onResume: _onResume,
-              color: cs.surfaceContainerHighest,
-            ),
+              const SizedBox(height: 24),
+              _SessionCard(
+                workerName: workerName.isEmpty
+                    ? 'العامل الميداني'
+                    : workerName,
+                siteName: widget.site.name,
+                time: LiveTimer(
+                  baseSeconds: baseSeconds,
+                  runningSince: runningSince,
+                  showSeconds: true,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                isRunning: tracking.running,
+                isPaused: tracking.paused,
+                canStart: tracking.sessionId == null,
+                onStart: _onStart,
+                onEnd: _onEnd,
+                onResume: _onResume,
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: _WorkerActionCard(
+                      title: 'قائمة المهام',
+                      subtitle: 'استعرض المهام الموكلة إليك',
+                      icon: Icons.check_circle_outline,
+                      color: Colors.indigo,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const WorkerTasksPage(),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: _WorkerActionCard(
+                      title: 'سجل الجلسات',
+                      subtitle: 'تابع حضورك اليومي',
+                      icon: Icons.history,
+                      color: Colors.teal,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const WorkerSessionsPage(),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RoundIconBtn extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  const _RoundIconBtn({required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Material(
-      color: cs.surfaceContainerHighest,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: const SizedBox(
-          width: 44,
-          height: 44,
-          child: Center(child: Icon(Icons.circle, size: 0)), // placeholder for ripple
         ),
       ),
     );
@@ -524,7 +656,6 @@ class _SessionCard extends StatelessWidget {
   final Future<void> Function() onStart;
   final Future<void> Function() onResume;
   final Future<void> Function() onEnd;
-  final Color color;
 
   const _SessionCard({
     required this.workerName,
@@ -536,98 +667,332 @@ class _SessionCard extends StatelessWidget {
     required this.onStart,
     required this.onResume,
     required this.onEnd,
-    required this.color,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-        child: Container(
-          decoration: BoxDecoration(
-            color: color.withOpacity(.85),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: cs.outlineVariant),
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(.05),
+            blurRadius: 18,
+            offset: const Offset(0, 10),
           ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: cs.primary.withOpacity(.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    isRunning ? Icons.timelapse : Icons.timer_outlined,
+                    color: cs.primary,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        workerName,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        siteName,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.blueGrey.shade400,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: cs.primary.withOpacity(.08),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isRunning ? Icons.av_timer : Icons.timer_off,
+                        size: 16,
+                        color: cs.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      DefaultTextStyle(
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        child: time,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: canStart ? onStart : null,
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('بدء'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: isRunning ? onEnd : null,
+                    icon: const Icon(Icons.stop_circle),
+                    label: const Text('إنهاء'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: cs.error,
+                      foregroundColor: cs.onError,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: isPaused ? onResume : null,
+                    icon: const Icon(Icons.play_circle_fill),
+                    label: const Text('استئناف'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkerStatusCard extends StatelessWidget {
+  final Worker worker;
+  final Site site;
+  final bool inside;
+  final String statusKey;
+  final TrackingState tracking;
+
+  const _WorkerStatusCard({
+    required this.worker,
+    required this.site,
+    required this.inside,
+    required this.statusKey,
+    required this.tracking,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final headline = () {
+      if (tracking.sessionId == null) {
+        return inside ? 'جاهز لبدء العمل' : 'خارج نطاق الموقع';
+      }
+      if (tracking.running) return 'جلسة نشطة';
+      if (tracking.paused) return 'الجلسة متوقفة مؤقتًا';
+      return 'جلسة منتهية';
+    }();
+
+    final description = () {
+      if (tracking.sessionId == null) {
+        return inside
+            ? 'ابدأ الجلسة عند جاهزيتك ليبدأ احتساب وقت العمل.'
+            : 'ادخل إلى نطاق الموقع لتتمكن من بدء الجلسة.';
+      }
+      if (tracking.running) {
+        return 'يتم احتساب وقت العمل الآن، التزم بالبقاء داخل حدود الموقع.';
+      }
+      if (tracking.paused) {
+        return 'عُد إلى نطاق الموقع ثم اضغط استئناف لمتابعة العدّ.';
+      }
+      return 'يمكنك بدء جلسة جديدة فور استعدادك.';
+    }();
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(.05),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.teal.withOpacity(.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.place_outlined, color: Colors.teal),
+          ),
+          const SizedBox(width: 18),
+          Expanded(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            workerName,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            siteName,
-                            style: TextStyle(color: cs.onSurfaceVariant),
-                          ),
-                        ],
+                      child: Text(
+                        site.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cs.primary.withOpacity(.12),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            isRunning ? Icons.timelapse : Icons.timer_off,
-                            size: 16,
-                            color: cs.primary,
-                          ),
-                          const SizedBox(width: 6),
-                          time,
-                        ],
-                      ),
+                    StatusBadge(label: statusKey),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  headline,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: inside ? Colors.teal.shade700 : Colors.orange.shade700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  description,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: Colors.blueGrey.shade500,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    _InfoChip(
+                      icon: Icons.badge_outlined,
+                      label: worker.jobTitle.isEmpty
+                          ? 'عامل ميداني'
+                          : worker.jobTitle,
+                    ),
+                    _InfoChip(
+                      icon: Icons.radar,
+                      label: '${site.radiusMeters.toInt()}م نطاق الأمان',
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Row(
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkerActionCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _WorkerActionCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(.05),
+            blurRadius: 14,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(24),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: color.withOpacity(.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: color, size: 24),
+                ),
+                const SizedBox(height: 18),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: canStart ? onStart : null,
-                        icon: const Icon(Icons.play_arrow),
-                        label: const Text('بدء'),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: isRunning ? onEnd : null,
-                        icon: const Icon(Icons.stop),
-                        label: const Text('إنهاء'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: cs.error,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: isPaused ? onResume : null,
-                        icon: const Icon(Icons.play_circle),
-                        label: const Text('استئناف'),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.blueGrey.shade500,
                       ),
                     ),
                   ],
@@ -636,6 +1001,112 @@ class _SessionCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AppBarMiniButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _AppBarMiniButton({
+    required this.tooltip,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      child: Tooltip(
+        message: tooltip,
+        child: Material(
+          color: color.withOpacity(.12),
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: 40,
+              height: 40,
+              child: Icon(icon, color: color, size: 20),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MapFabButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _MapFabButton({
+    required this.icon,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      shape: const CircleBorder(),
+      elevation: 3,
+      shadowColor: Colors.black26,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 46,
+          height: 46,
+          child: Center(
+            child: Icon(
+              icon,
+              color: Colors.blueGrey.shade600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _InfoChip({
+    required this.icon,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.blueGrey.withOpacity(.08),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: Colors.blueGrey.shade600),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.blueGrey.shade600,
+            ),
+          ),
+        ],
       ),
     );
   }
