@@ -44,17 +44,43 @@ class FirebaseWorkersRepository implements WorkersRepository {
   Future<void> assignSite(String workerId, String siteId) async {
     final doc = _col.doc(workerId);
     final snap = await doc.get();
+
+    Future<Map<String, dynamic>> _userFields() async {
+      final userSnap = await _db.collection('users').doc(workerId).get();
+      final data = userSnap.data() ?? const <String, dynamic>{};
+      return {
+        'firstName': (data['firstName'] as String?)?.trim() ?? '',
+        'lastName': (data['lastName'] as String?)?.trim() ?? '',
+        'jobTitle': (data['jobTitle'] as String?)?.trim() ?? '',
+      };
+    }
+
     if (!snap.exists) {
+      final userFields = await _userFields();
       await doc.set({
-        'firstName': '',
-        'lastName': '',
-        'jobTitle': '',
+        ...userFields,
         'siteId': siteId,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
-    } else {
-      await doc.update({'siteId': siteId, 'updatedAt': FieldValue.serverTimestamp()});
+      return;
     }
+
+    final existing = snap.data() ?? const <String, dynamic>{};
+    final needsUserData = ((existing['firstName'] as String?)?.isEmpty ?? true) ||
+        ((existing['lastName'] as String?)?.isEmpty ?? true) ||
+        ((existing['jobTitle'] as String?)?.isEmpty ?? true);
+
+    final updates = <String, dynamic>{
+      'siteId': siteId,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+
+    if (needsUserData) {
+      final userFields = await _userFields();
+      updates.addAll(userFields);
+    }
+
+    await doc.update(updates);
   }
 }
