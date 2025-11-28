@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:worker_tracker/domain/repositories/presence_repository.dart';
@@ -32,6 +33,12 @@ class WorkerBundle {
   WorkerBundle({required this.user, required this.worker, required this.site});
 }
 
+class WorkerLoadException implements Exception {
+  const WorkerLoadException(this.code);
+
+  final String code;
+}
+
 class WorkerHomePage extends ConsumerStatefulWidget {
   const WorkerHomePage({super.key});
 
@@ -54,7 +61,7 @@ class _WorkerHomePageState extends ConsumerState<WorkerHomePage> {
     try {
       final appUser = ref.read(authControllerProvider);
       if (appUser == null) {
-        throw 'لم يتم تسجيل الدخول.';
+        throw const WorkerLoadException('not_logged_in');
       }
 
       final usersRepo = ref.read(usersRepoProvider);
@@ -76,7 +83,7 @@ class _WorkerHomePageState extends ConsumerState<WorkerHomePage> {
           'createdAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
         u = await usersRepo.getUser(appUser.uid);
-        if (u == null) throw 'تعذّر إنشاء وثيقة المستخدم.';
+        if (u == null) throw const WorkerLoadException('user_creation_failed');
       }
 
       // 2) ثبّت workerId = uid داخل users (مسموح للمستخدم)
@@ -110,7 +117,10 @@ class _WorkerHomePageState extends ConsumerState<WorkerHomePage> {
       return WorkerBundle(user: u, worker: w, site: site);
     } catch (e, st) {
       debugPrint('loadBundle error: $e\n$st');
-      throw 'فشل تحميل بيانات العامل/الموقع: $e';
+      if (e is WorkerLoadException) {
+        rethrow;
+      }
+      throw const WorkerLoadException('load_failed');
     }
   }
 
@@ -125,15 +135,27 @@ class _WorkerHomePageState extends ConsumerState<WorkerHomePage> {
     return FutureBuilder<WorkerBundle>(
       future: _bundleFut,
       builder: (context, snap) {
+        final l10n = AppLocalizations.of(context)!;
         if (snap.connectionState != ConnectionState.done) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
           );
         }
         if (snap.hasError) {
+          final message = () {
+            final error = snap.error;
+            if (error is WorkerLoadException) {
+              return switch (error.code) {
+                'not_logged_in' => l10n.workerErrorNotLoggedIn,
+                'user_creation_failed' => l10n.workerErrorUserCreationFailed,
+                _ => l10n.workerErrorLoadFailed,
+              };
+            }
+            return l10n.workerErrorLoadFailed;
+          }();
           return Scaffold(
             body: Center(
-              child: Text(snap.error.toString(), textAlign: TextAlign.center),
+              child: Text(message, textAlign: TextAlign.center),
             ),
           );
         }
@@ -213,6 +235,7 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
     required TrackingController ctrl,
     required TrackingState tracking,
   }) async {
+    final l10n = AppLocalizations.of(context)!;
     final inside = _isInside(_pos);
 
     await _updatePresence(
@@ -227,7 +250,11 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
       if (_warnedOutside) {
         _warnedOutside = false;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('أصبحت داخل نطاق الموقع — اضغط "استئناف" لمتابعة العدّ.')),
+          SnackBar(
+            content: Text(
+              l10n.workerInsideSnack(l10n.onResume),
+            ),
+          ),
         );
       }
     } else {
@@ -236,7 +263,11 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
         _warnedOutside = true;
         final secs = widget.args.grace.inSeconds;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('خرجت من نطاق الموقع — سيتم الإيقاف خلال $secs ثانية إذا لم تعد.')),
+          SnackBar(
+            content: Text(
+              l10n.workerOutsideSnack(secs),
+            ),
+          ),
         );
       }
       ctrl.onOutsideFencePing();
@@ -261,13 +292,14 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
     final provider = trackingControllerProvider(widget.args);
     final tracking = ref.watch(provider);
     final controller = ref.read(provider.notifier);
+    final l10n = AppLocalizations.of(context)!;
 
     ref.listen(provider, (prev, next) {
       if ((prev?.paused ?? false) == false && next.paused == true) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'تم إيقاف احتساب الوقت خارج النطاق. عُد إلى الداخل ثم اضغط "استئناف".',
+              l10n.workerPausedSnack(l10n.onResume),
             ),
           ),
         );
@@ -317,7 +349,7 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
     Future<void> _onStart() async {
       if (!inside) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('ابدأ من داخل نطاق الموقع')),
+          SnackBar(content: Text(l10n.workerStartInsideWarning)),
         );
         return;
       }
@@ -329,7 +361,7 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
     Future<void> _onResume() async {
       if (!_isInside(_pos)) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('أعد الدخول إلى نطاق الموقع قبل الاستئناف.')),
+          SnackBar(content: Text(l10n.workerResumeInsideWarning)),
         );
         return;
       }
@@ -353,10 +385,12 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
       statusKey = 'paused';
     }
 
-    final workerName =
+    final normalizedName =
         '${widget.worker.firstName} ${widget.worker.lastName}'.trim().replaceAll(RegExp(r"\s+"), ' ');
+    final displayName =
+        normalizedName.isEmpty ? l10n.workerTitle : normalizedName;
     final jobTitle = widget.worker.jobTitle.isEmpty
-        ? 'فريق العمليات الميدانية'
+        ? l10n.workerJobDefault
         : widget.worker.jobTitle;
 
     return Scaffold(
@@ -369,7 +403,7 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              workerName.isEmpty ? 'العامل الميداني' : workerName,
+              displayName,
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -396,7 +430,7 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
         ),
         actions: [
           _AppBarMiniButton(
-            tooltip: 'مهامي',
+            tooltip: l10n.myTasks,
             icon: Icons.assignment_turned_in,
             color: const Color.fromARGB(255, 69, 90, 100),
             onTap: () {
@@ -407,7 +441,7 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
             },
           ),
           _AppBarMiniButton(
-            tooltip: 'جلساتي',
+            tooltip: l10n.workerSessionsTooltip,
             icon: Icons.history,
             color: Colors.teal,
             onTap: () {
@@ -418,7 +452,7 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
             },
           ),
           _AppBarMiniButton(
-            tooltip: 'تسجيل الخروج',
+            tooltip: l10n.logout,
             icon: Icons.logout,
             color: Colors.redAccent,
             onTap: () async =>
@@ -543,7 +577,11 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '(${widget.site.lat.toStringAsFixed(4)}, ${widget.site.lng.toStringAsFixed(4)}) • ${widget.site.radiusMeters.toInt()}م',
+                                        l10n.workerSiteCoordinates(
+                                          widget.site.lat.toStringAsFixed(4),
+                                          widget.site.lng.toStringAsFixed(4),
+                                          widget.site.radiusMeters.toInt(),
+                                        ),
                                         style: const TextStyle(
                                           fontSize: 11,
                                           color: Colors.black54,
@@ -580,9 +618,7 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
               ),
               const SizedBox(height: 24),
               _SessionCard(
-                workerName: workerName.isEmpty
-                    ? 'العامل الميداني'
-                    : workerName,
+                workerName: displayName,
                 siteName: widget.site.name,
                 time: LiveTimer(
                   baseSeconds: baseSeconds,
@@ -605,8 +641,8 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
                 children: [
                   Expanded(
                     child: _WorkerActionCard(
-                      title: 'قائمة المهام',
-                      subtitle: 'استعرض المهام الموكلة إليك',
+                      title: l10n.workerActionTasksTitle,
+                      subtitle: l10n.workerActionTasksSubtitle,
                       icon: Icons.check_circle_outline,
                       color: Colors.indigo,
                       onTap: () {
@@ -622,8 +658,8 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
                   const SizedBox(width: 16),
                   Expanded(
                     child: _WorkerActionCard(
-                      title: 'سجل الجلسات',
-                      subtitle: 'تابع حضورك اليومي',
+                      title: l10n.workerActionSessionsTitle,
+                      subtitle: l10n.workerActionSessionsSubtitle,
                       icon: Icons.history,
                       color: Colors.teal,
                       onTap: () {
@@ -672,6 +708,7 @@ class _SessionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
 
     return Container(
       decoration: BoxDecoration(
@@ -766,7 +803,7 @@ class _SessionCard extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: canStart ? onStart : null,
                     icon: const Icon(Icons.play_arrow),
-                    label: const Text('بدء'),
+                    label: Text(l10n.btnStart),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -774,7 +811,7 @@ class _SessionCard extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: isRunning ? onEnd : null,
                     icon: const Icon(Icons.stop_circle),
-                    label: const Text('إنهاء'),
+                    label: Text(l10n.btnEnd),
                     style: FilledButton.styleFrom(
                       backgroundColor: cs.error,
                       foregroundColor: cs.onError,
@@ -786,7 +823,7 @@ class _SessionCard extends StatelessWidget {
                   child: FilledButton.icon(
                     onPressed: isPaused ? onResume : null,
                     icon: const Icon(Icons.play_circle_fill),
-                    label: const Text('استئناف'),
+                    label: Text(l10n.onResume),
                   ),
                 ),
               ],
@@ -815,28 +852,28 @@ class _WorkerStatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
     final headline = () {
       if (tracking.sessionId == null) {
-        return inside ? 'جاهز لبدء العمل' : 'خارج نطاق الموقع';
+        return inside ? l10n.readyToStart : l10n.outsideSite;
       }
-      if (tracking.running) return 'جلسة نشطة';
-      if (tracking.paused) return 'الجلسة متوقفة مؤقتًا';
-      return 'جلسة منتهية';
+      if (tracking.running) return l10n.sessionActive;
+      if (tracking.paused) return l10n.sessionPaused;
+      return l10n.sessionEnded;
     }();
 
     final description = () {
       if (tracking.sessionId == null) {
-        return inside
-            ? 'ابدأ الجلسة عند جاهزيتك ليبدأ احتساب وقت العمل.'
-            : 'ادخل إلى نطاق الموقع لتتمكن من بدء الجلسة.';
+        return inside ? l10n.startWorkMsg : l10n.outsideSiteMsg;
       }
       if (tracking.running) {
-        return 'يتم احتساب وقت العمل الآن، التزم بالبقاء داخل حدود الموقع.';
+        return l10n.runningMsg;
       }
       if (tracking.paused) {
-        return 'عُد إلى نطاق الموقع ثم اضغط استئناف لمتابعة العدّ.';
+        return l10n.pausedMsg;
       }
-      return 'يمكنك بدء جلسة جديدة فور استعدادك.';
+      return l10n.workerSessionEndedMsg;
     }();
 
     return Container(
@@ -910,12 +947,12 @@ class _WorkerStatusCard extends StatelessWidget {
                     _InfoChip(
                       icon: Icons.badge_outlined,
                       label: worker.jobTitle.isEmpty
-                          ? 'عامل ميداني'
+                          ? l10n.fieldWorker
                           : worker.jobTitle,
                     ),
                     _InfoChip(
                       icon: Icons.radar,
-                      label: '${site.radiusMeters.toInt()}م نطاق الأمان',
+                      label: l10n.safetyZoneRadius(site.radiusMeters.toInt()),
                     ),
                   ],
                 ),

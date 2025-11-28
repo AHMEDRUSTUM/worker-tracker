@@ -97,6 +97,70 @@
     "meter": "متر",
     "insideArea": "داخل الموقع",
     "todayTime": "الوقت المحتسب اليوم",
+    "statusBadgePending": "بانتظار الموافقة",
+    "statusBadgeApproved": "موافق عليه",
+    "statusBadgeRejected": "مرفوض",
+    "statusBadgeRunning": "جاري الاحتساب",
+    "statusBadgePaused": "متوقف مؤقتًا",
+    "statusBadgeGrace": "مهلة السماح",
+    "statusBadgeEnded": "منتهية",
+    "workerErrorNotLoggedIn": "لم يتم تسجيل الدخول.",
+    "workerErrorUserCreationFailed": "تعذّر إنشاء وثيقة المستخدم.",
+    "workerErrorLoadFailed": "فشل تحميل بيانات العامل والموقع.",
+    "workerInsideSnack": "أصبحت داخل نطاق الموقع — اضغط {resume} لمتابعة العدّ.",
+    "@workerInsideSnack": {
+        "placeholders": {
+            "resume": {
+                "type": "Object"
+            }
+        }
+    },
+    "workerOutsideSnack": "خرجت من نطاق الموقع — سيتم الإيقاف خلال {seconds} ثانية إذا لم تعد.",
+    "@workerOutsideSnack": {
+        "placeholders": {
+            "seconds": {
+                "type": "num"
+            }
+        }
+    },
+    "workerPausedSnack": "تم إيقاف احتساب الوقت خارج النطاق. عُد إلى الداخل ثم اضغط {resume}.",
+    "@workerPausedSnack": {
+        "placeholders": {
+            "resume": {
+                "type": "Object"
+            }
+        }
+    },
+    "workerStartInsideWarning": "ابدأ من داخل نطاق الموقع.",
+    "workerResumeInsideWarning": "أعد الدخول إلى نطاق الموقع قبل الاستئناف.",
+    "workerSessionsTooltip": "جلساتي",
+    "workerActionTasksTitle": "قائمة المهام",
+    "workerActionTasksSubtitle": "استعرض المهام الموكلة إليك",
+    "workerActionSessionsTitle": "سجل الجلسات",
+    "workerActionSessionsSubtitle": "تابع حضورك اليومي",
+    "workerSiteCoordinates": "({lat}, {lng}) • {radius}م",
+    "@workerSiteCoordinates": {
+        "placeholders": {
+            "lat": {
+                "type": "Object"
+            },
+            "lng": {
+                "type": "Object"
+            },
+            "radius": {
+                "type": "num"
+            }
+        }
+    },
+    "workerSessionEndedMsg": "يمكنك بدء جلسة جديدة فور استعدادك.",
+    "safetyZoneRadius": "{radius}م نطاق الأمان",
+    "@safetyZoneRadius": {
+        "placeholders": {
+            "radius": {
+                "type": "num"
+            }
+        }
+    },
 
     "@_REPORTS": {},
     "reportsTitle": "التقارير والإحصائيات",

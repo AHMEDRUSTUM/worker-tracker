@@ -14,6 +14,7 @@ class AdminTasksPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tasks = ref.watch(adminTasksProvider);
     final repo = ref.watch(tasksRepoProvider);
+    final workersAsync = ref.watch(approvedWorkersUsersProvider);
     final admin = ref.watch(authControllerProvider);
     final l10n = AppLocalizations.of(context)!; // تعريف المترجم
 
@@ -33,6 +34,13 @@ class AdminTasksPage extends ConsumerWidget {
       ),
       body: tasks.when(
         data: (list) {
+            final workerNames = workersAsync.maybeWhen(
+            data: (users) => {
+              for (final u in users) 
+                u.uid: '${u.firstName} ${u.lastName}'.trim()
+            },
+            orElse: () => <String, String>{},
+          );
           if (list.isEmpty) {
             return _buildEmptyState(l10n);
           }
@@ -42,7 +50,12 @@ class AdminTasksPage extends ConsumerWidget {
             separatorBuilder: (_, __) => const SizedBox(height: 12),
             itemBuilder: (_, i) {
               final t = list[i];
-              return _AdminTaskCard(task: t, l10n: l10n);
+              final assignedName = workerNames[t.assignedTo] ?? t.assignedTo;
+            return _AdminTaskCard(
+                task: t, 
+                l10n: l10n,
+                workerName: assignedName, // 👈 تمرير الاسم
+              );
             },
           );
         },
@@ -241,7 +254,8 @@ class AdminTasksPage extends ConsumerWidget {
 class _AdminTaskCard extends StatelessWidget {
   final Task task;
   final AppLocalizations l10n;
-  const _AdminTaskCard({required this.task, required this.l10n});
+  final String workerName;
+  const _AdminTaskCard({required this.task, required this.l10n, required this.workerName});
 
   Color _getStatusColor(TaskStatus s) => switch (s) {
         TaskStatus.todo => Colors.blueGrey,
@@ -322,7 +336,7 @@ class _AdminTaskCard extends StatelessWidget {
                     Icon(Icons.person_outline, size: 16, color: Colors.grey.shade500),
                     const SizedBox(width: 4),
                     Text(
-                      '${l10n.taskAssignedTo}: ${task.assignedTo.substring(0, 5)}...', 
+                      '${l10n.taskAssignedTo}: $workerName',
                       style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
                     ),
                   ],

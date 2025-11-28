@@ -97,6 +97,70 @@
     "meter": "metre",
     "insideArea": "Alan İçinde",
     "todayTime": "Bugünkü Süre",
+    "statusBadgePending": "Onay Bekliyor",
+    "statusBadgeApproved": "Onaylandı",
+    "statusBadgeRejected": "Reddedildi",
+    "statusBadgeRunning": "Sayaç Çalışıyor",
+    "statusBadgePaused": "Durduruldu",
+    "statusBadgeGrace": "Bekleme Süresi",
+    "statusBadgeEnded": "Tamamlandı",
+    "workerErrorNotLoggedIn": "Oturum açılmadı.",
+    "workerErrorUserCreationFailed": "Kullanıcı kaydı oluşturulamadı.",
+    "workerErrorLoadFailed": "Personel ve şantiye verileri yüklenemedi.",
+    "workerInsideSnack": "Şantiye alanına geri döndünüz — sayaç için {resume} butonuna basın.",
+    "@workerInsideSnack": {
+        "placeholders": {
+            "resume": {
+                "type": "Object"
+            }
+        }
+    },
+    "workerOutsideSnack": "Şantiye alanı dışına çıktınız — {seconds} saniye içinde dönmezseniz sayaç duracak.",
+    "@workerOutsideSnack": {
+        "placeholders": {
+            "seconds": {
+                "type": "num"
+            }
+        }
+    },
+    "workerPausedSnack": "Sayaç şantiye alanı dışında durduruldu. Lütfen alana dönüp {resume} butonuna basın.",
+    "@workerPausedSnack": {
+        "placeholders": {
+            "resume": {
+                "type": "Object"
+            }
+        }
+    },
+    "workerStartInsideWarning": "Başlamak için önce şantiye alanında olun.",
+    "workerResumeInsideWarning": "Devam etmek için önce şantiye alanına dönün.",
+    "workerSessionsTooltip": "Oturumlarım",
+    "workerActionTasksTitle": "Görev Listesi",
+    "workerActionTasksSubtitle": "Atanan görevlerinizi inceleyin",
+    "workerActionSessionsTitle": "Oturum Geçmişi",
+    "workerActionSessionsSubtitle": "Günlük yoklamanızı takip edin",
+    "workerSiteCoordinates": "({lat}, {lng}) • {radius} m",
+    "@workerSiteCoordinates": {
+        "placeholders": {
+            "lat": {
+                "type": "Object"
+            },
+            "lng": {
+                "type": "Object"
+            },
+            "radius": {
+                "type": "num"
+            }
+        }
+    },
+    "workerSessionEndedMsg": "Hazır olduğunuzda yeni bir oturum başlatabilirsiniz.",
+    "safetyZoneRadius": "{radius} m Güvenli Bölge",
+    "@safetyZoneRadius": {
+        "placeholders": {
+            "radius": {
+                "type": "num"
+            }
+        }
+    },
 
     "@_REPORTS": {},
     "reportsTitle": "Raporlar ve İstatistikler",

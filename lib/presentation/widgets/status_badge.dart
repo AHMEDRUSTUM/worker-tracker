@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 
 class StatusBadge extends StatelessWidget {
   final String label;          // مثال: pending, approved, rejected, running, paused, grace, ended
@@ -31,6 +32,8 @@ class StatusBadge extends StatelessWidget {
     };
 
     final c = color ?? base;
+    final textColor = _bestTextOn(c);
+    final labelText = _localizedLabel(AppLocalizations.of(context), l) ?? label;
     return Container(
       padding: padding ?? const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
@@ -41,24 +44,27 @@ class StatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon ?? ic, size: 16, color: _bestTextOn(c)),
+          Icon(icon ?? ic, size: 16, color: textColor),
           const SizedBox(width: 6),
-          Text(_arabicLabel(l), style: TextStyle(fontWeight: FontWeight.w600, color: _bestTextOn(c))),
+          Text(labelText, style: TextStyle(fontWeight: FontWeight.w600, color: textColor)),
         ],
       ),
     );
   }
 
-  String _arabicLabel(String l) => switch (l) {
-    'pending' => 'بانتظار الموافقة',
-    'approved' => 'موافق عليه',
-    'rejected' => 'مرفوض',
-    'running' => 'جاري الاحتساب',
-    'paused' => 'متوقف مؤقتًا',
-    'grace' || 'outside' => 'مهلة السماح',
-    'ended' => 'منتهية',
-    _ => label,
-  };
+  String? _localizedLabel(AppLocalizations? l10n, String l) {
+    if (l10n == null) return null;
+    return switch (l) {
+      'pending' => l10n.statusBadgePending,
+      'approved' => l10n.statusBadgeApproved,
+      'rejected' => l10n.statusBadgeRejected,
+      'running' => l10n.statusBadgeRunning,
+      'paused' => l10n.statusBadgePaused,
+      'grace' || 'outside' => l10n.statusBadgeGrace,
+      'ended' => l10n.statusBadgeEnded,
+      _ => null,
+    };
+  }
 
   Color _bestTextOn(Color c) {
     final dark = (0.299 * c.red + 0.587 * c.green + 0.114 * c.blue) < 160;
