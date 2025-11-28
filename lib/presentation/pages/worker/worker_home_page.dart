@@ -391,14 +391,14 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
           padding: const EdgeInsets.all(10),
           child: CircleAvatar(
             backgroundColor: Colors.blueGrey.shade50,
-            child: Icon(Icons.engineering, color: Colors.blueGrey.shade700),
+            child: Icon(Icons.engineering, color: const Color.fromARGB(255, 69, 90, 100)),
           ),
         ),
         actions: [
           _AppBarMiniButton(
             tooltip: 'مهامي',
             icon: Icons.assignment_turned_in,
-            color: Colors.indigo,
+            color: const Color.fromARGB(255, 69, 90, 100),
             onTap: () {
               Navigator.push(
                 context,
@@ -558,7 +558,7 @@ class _WorkerViewState extends ConsumerState<_WorkerView> {
                         ),
                         Positioned(
                           bottom: 18,
-                          right: 18,
+                          left: 18,
                           child: Column(
                             children: [
                               _MapFabButton(

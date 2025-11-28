@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart'; // 👈 استيراد الترجمة
 
 import '../../../providers/tasks_providers.dart';
 import '../../../providers/fake_auth_provider.dart';
@@ -14,11 +15,12 @@ class AdminTasksPage extends ConsumerWidget {
     final tasks = ref.watch(adminTasksProvider);
     final repo = ref.watch(tasksRepoProvider);
     final admin = ref.watch(authControllerProvider);
+    final l10n = AppLocalizations.of(context)!; // تعريف المترجم
 
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
-        title: const Text('إدارة المهام'),
+        title: Text(l10n.adminTasksTitle), // 'إدارة المهام'
         centerTitle: true,
         backgroundColor: Colors.white,
         elevation: 0,
@@ -32,7 +34,7 @@ class AdminTasksPage extends ConsumerWidget {
       body: tasks.when(
         data: (list) {
           if (list.isEmpty) {
-            return _buildEmptyState();
+            return _buildEmptyState(l10n);
           }
           return ListView.separated(
             padding: const EdgeInsets.all(16),
@@ -40,23 +42,23 @@ class AdminTasksPage extends ConsumerWidget {
             separatorBuilder: (_, __) => const SizedBox(height: 12),
             itemBuilder: (_, i) {
               final t = list[i];
-              return _AdminTaskCard(task: t);
+              return _AdminTaskCard(task: t, l10n: l10n);
             },
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطأ: $e')),
+        error: (e, _) => Center(child: Text('${l10n.error}: $e')),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _createTaskSheet(context, ref, admin?.uid ?? ''),
-        backgroundColor: Colors.black87,
+        backgroundColor: Colors.teal,
         icon: const Icon(Icons.add_task, color: Colors.white),
-        label: const Text('مهمة جديدة', style: TextStyle(color: Colors.white)),
+        label: Text(l10n.newTask, style: const TextStyle(color: Colors.white)), // 'مهمة جديدة'
       ),
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(AppLocalizations l10n) {
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -64,7 +66,7 @@ class AdminTasksPage extends ConsumerWidget {
           Icon(Icons.playlist_add_check_circle, size: 80, color: Colors.grey.shade300),
           const SizedBox(height: 16),
           Text(
-            'لا توجد مهام مسجلة',
+            l10n.noTasks, // 'لا توجد مهام'
             style: TextStyle(fontSize: 18, color: Colors.grey.shade500),
           ),
         ],
@@ -81,6 +83,7 @@ class AdminTasksPage extends ConsumerWidget {
     final desc = TextEditingController();
     TaskPriority prio = TaskPriority.normal;
     String? selectedWorkerId;
+    final l10n = AppLocalizations.of(context)!; // الترجمة داخل النافذة
 
     await showModalBottomSheet(
       context: context,
@@ -111,15 +114,15 @@ class AdminTasksPage extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 20),
-              const Text('إنشاء مهمة جديدة',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              Text(l10n.createNewTask, // 'إنشاء مهمة جديدة'
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
               const SizedBox(height: 24),
               
               // حقول الإدخال
               TextField(
                 controller: title,
                 decoration: InputDecoration(
-                  labelText: 'عنوان المهمة',
+                  labelText: l10n.taskTitleHint, // 'عنوان المهمة'
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   prefixIcon: const Icon(Icons.title),
                 ),
@@ -129,7 +132,7 @@ class AdminTasksPage extends ConsumerWidget {
                 controller: desc,
                 maxLines: 3,
                 decoration: InputDecoration(
-                  labelText: 'تفاصيل المهمة',
+                  labelText: l10n.taskDescHint, // 'تفاصيل المهمة'
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   prefixIcon: const Icon(Icons.description_outlined),
                 ),
@@ -141,12 +144,12 @@ class AdminTasksPage extends ConsumerWidget {
                 final workersAsync = ref2.watch(approvedWorkersUsersProvider);
                 return workersAsync.when(
                   loading: () => const LinearProgressIndicator(),
-                  error: (e, _) => Text('خطأ: $e', style: const TextStyle(color: Colors.red)),
+                  error: (e, _) => Text('${l10n.error}: $e', style: const TextStyle(color: Colors.red)),
                   data: (users) {
-                    if (users.isEmpty) return const Text('لا يوجد عمال متاحين');
+                    if (users.isEmpty) return Text(l10n.noWorkersAvailable); // 'لا يوجد عمال'
                     return DropdownButtonFormField<String>(
                       decoration: InputDecoration(
-                        labelText: 'إسناد إلى',
+                        labelText: l10n.selectWorker, // 'إسناد إلى'
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         prefixIcon: const Icon(Icons.person_search),
                       ),
@@ -170,14 +173,14 @@ class AdminTasksPage extends ConsumerWidget {
               DropdownButtonFormField<TaskPriority>(
                 value: prio,
                 decoration: InputDecoration(
-                  labelText: 'درجة الأهمية',
+                  labelText: l10n.priorityLabel, // 'درجة الأهمية'
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   prefixIcon: const Icon(Icons.flag_outlined),
                 ),
                 items: TaskPriority.values.map((p) {
                   return DropdownMenuItem(
                     value: p,
-                    child: Text(_priorityLabel(p)),
+                    child: Text(_priorityLabel(p, l10n)),
                   );
                 }).toList(),
                 onChanged: (v) => prio = v ?? TaskPriority.normal,
@@ -194,7 +197,7 @@ class AdminTasksPage extends ConsumerWidget {
                     final t = title.text.trim();
                     if (t.isEmpty || selectedWorkerId == null) return;
                     
-                    Navigator.pop(context); // إغلاق النافذة أولاً
+                    Navigator.pop(context); 
                     
                     try {
                       await ref.read(tasksRepoProvider).createTask(
@@ -205,7 +208,7 @@ class AdminTasksPage extends ConsumerWidget {
                             priority: prio,
                           );
                       if (context.mounted) {
-                         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إنشاء المهمة بنجاح')));
+                         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.taskCreatedSuccess)));
                       }
                     } catch (e) {
                       // معالجة الخطأ
@@ -215,7 +218,7 @@ class AdminTasksPage extends ConsumerWidget {
                     backgroundColor: Colors.black87,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: const Text('إرسال المهمة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  child: Text(l10n.sendRequest, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)), // 'إرسال'
                 ),
               ),
             ],
@@ -225,19 +228,20 @@ class AdminTasksPage extends ConsumerWidget {
     );
   }
 
-  String _priorityLabel(TaskPriority p) => switch (p) {
-        TaskPriority.low => 'منخفضة',
-        TaskPriority.normal => 'عادية',
-        TaskPriority.high => 'عالية',
+  String _priorityLabel(TaskPriority p, AppLocalizations l10n) => switch (p) {
+        TaskPriority.low => l10n.priorityLow,
+        TaskPriority.normal => l10n.priorityNormal,
+        TaskPriority.high => l10n.priorityHigh,
       };
 }
 
 // -----------------------------------------------------------------------------
-// بطاقة المهمة (Admin Task Card)
+// بطاقة المهمة
 // -----------------------------------------------------------------------------
 class _AdminTaskCard extends StatelessWidget {
   final Task task;
-  const _AdminTaskCard({required this.task});
+  final AppLocalizations l10n;
+  const _AdminTaskCard({required this.task, required this.l10n});
 
   Color _getStatusColor(TaskStatus s) => switch (s) {
         TaskStatus.todo => Colors.blueGrey,
@@ -246,16 +250,11 @@ class _AdminTaskCard extends StatelessWidget {
       };
 
   String _getStatusLabel(TaskStatus s) => switch (s) {
-        TaskStatus.todo => 'جديد',
-        TaskStatus.inProgress => 'قيد التنفيذ',
-        TaskStatus.done => 'مكتملة',
+        TaskStatus.todo => l10n.statusTodo,
+        TaskStatus.inProgress => l10n.statusInProgress,
+        TaskStatus.done => l10n.statusDone,
       };
       
-  Color _getPriorityColor(TaskPriority p) => switch (p) {
-        TaskPriority.high => Colors.redAccent,
-        _ => Colors.grey,
-      };
-
   @override
   Widget build(BuildContext context) {
     final statusColor = _getStatusColor(task.status);
@@ -309,9 +308,9 @@ class _AdminTaskCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Row(
-                          children: const [
-                            Icon(Icons.priority_high, size: 14, color: Colors.red),
-                            Text('عالية', style: TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.bold)),
+                          children: [
+                            const Icon(Icons.priority_high, size: 14, color: Colors.red),
+                            Text(l10n.priorityHigh, style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.bold)),
                           ],
                         ),
                       ),
@@ -323,7 +322,7 @@ class _AdminTaskCard extends StatelessWidget {
                     Icon(Icons.person_outline, size: 16, color: Colors.grey.shade500),
                     const SizedBox(width: 4),
                     Text(
-                      'مسندة إلى: ${task.assignedTo.substring(0, 5)}...', // يفضل جلب الاسم الحقيقي
+                      '${l10n.taskAssignedTo}: ${task.assignedTo.substring(0, 5)}...', 
                       style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
                     ),
                   ],
@@ -360,7 +359,7 @@ class _AdminTaskCard extends StatelessWidget {
 }
 
 // -----------------------------------------------------------------------------
-// صفحة التفاصيل (Detail Page)
+// صفحة التفاصيل
 // -----------------------------------------------------------------------------
 class _TaskDetailPage extends ConsumerWidget {
   final Task task;
@@ -371,11 +370,19 @@ class _TaskDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final notes = ref.watch(taskNotesProvider(task.id));
     final repo = ref.watch(tasksRepoProvider);
+    final l10n = AppLocalizations.of(context)!; // تعريف المترجم
+
+    // Helper function for menu items
+    String statusLabel(TaskStatus s) => switch (s) {
+      TaskStatus.todo => l10n.statusTodo,
+      TaskStatus.inProgress => l10n.statusInProgress,
+      TaskStatus.done => l10n.statusDone,
+    };
 
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('تفاصيل المهمة'),
+        title: Text(l10n.taskDetailsPage), // 'تفاصيل المهمة'
         backgroundColor: Colors.white,
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.black87),
@@ -384,10 +391,10 @@ class _TaskDetailPage extends ConsumerWidget {
           PopupMenuButton<TaskStatus>(
             onSelected: (s) => repo.updateTaskStatus(task.id, s),
             icon: const Icon(Icons.edit_attributes, color: Colors.blueAccent),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: TaskStatus.todo, child: Text('تغيير لـ: جديد')),
-              PopupMenuItem(value: TaskStatus.inProgress, child: Text('تغيير لـ: قيد التنفيذ')),
-              PopupMenuItem(value: TaskStatus.done, child: Text('تغيير لـ: مكتملة')),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: TaskStatus.todo, child: Text('${l10n.changeStatusTo}: ${l10n.statusTodo}')),
+              PopupMenuItem(value: TaskStatus.inProgress, child: Text('${l10n.changeStatusTo}: ${l10n.statusInProgress}')),
+              PopupMenuItem(value: TaskStatus.done, child: Text('${l10n.changeStatusTo}: ${l10n.statusDone}')),
             ],
           ),
         ],
@@ -408,7 +415,7 @@ class _TaskDetailPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  task.description.isEmpty ? 'لا يوجد وصف إضافي' : task.description,
+                  task.description.isEmpty ? l10n.noDescription : task.description, // 'لا يوجد وصف'
                   style: TextStyle(fontSize: 15, color: Colors.grey.shade700),
                 ),
               ],
@@ -420,20 +427,20 @@ class _TaskDetailPage extends ConsumerWidget {
             child: notes.when(
               data: (list) {
                 if (list.isEmpty) {
-                  return Center(child: Text('لا توجد ملاحظات', style: TextStyle(color: Colors.grey.shade400)));
+                  return Center(child: Text(l10n.noNotes, style: TextStyle(color: Colors.grey.shade400)));
                 }
                 return ListView.builder(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                   itemCount: list.length,
                   itemBuilder: (_, i) {
                     final n = list[i];
-                    final isMe = n.authorRole == 'admin'; // أنا الأدمن
-                    return _NoteBubble(note: n, isMe: isMe);
+                    final isMe = n.authorRole == 'admin'; 
+                    return _NoteBubble(note: n, isMe: isMe, l10n: l10n);
                   },
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('خطأ: $e')),
+              error: (e, _) => Center(child: Text('${l10n.error}: $e')),
             ),
           ),
           
@@ -448,14 +455,12 @@ class _TaskDetailPage extends ConsumerWidget {
   }
 }
 
-// -----------------------------------------------------------------------------
-// فقاعة المحادثة (Chat Bubble)
-// -----------------------------------------------------------------------------
 class _NoteBubble extends StatelessWidget {
   final dynamic note;
   final bool isMe;
+  final AppLocalizations l10n;
 
-  const _NoteBubble({required this.note, required this.isMe});
+  const _NoteBubble({required this.note, required this.isMe, required this.l10n});
 
   @override
   Widget build(BuildContext context) {
@@ -479,7 +484,7 @@ class _NoteBubble extends StatelessWidget {
           children: [
             if (!isMe) ...[
               Text(
-                'العامل',
+                l10n.fieldWorker, // 'العامل'
                 style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey.shade600),
               ),
               const SizedBox(height: 2),
@@ -495,9 +500,6 @@ class _NoteBubble extends StatelessWidget {
   }
 }
 
-// -----------------------------------------------------------------------------
-// شريط إضافة ملاحظة (Input Bar)
-// -----------------------------------------------------------------------------
 class _AddNoteBar extends ConsumerStatefulWidget {
   final String taskId;
   final String authorRole;
@@ -514,6 +516,8 @@ class _AddNoteBarState extends ConsumerState<_AddNoteBar> {
   @override
   Widget build(BuildContext context) {
     final me = ref.watch(authControllerProvider);
+    final l10n = AppLocalizations.of(context)!;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       decoration: BoxDecoration(
@@ -536,10 +540,10 @@ class _AddNoteBarState extends ConsumerState<_AddNoteBar> {
               ),
               child: TextField(
                 controller: _c,
-                decoration: const InputDecoration(
-                  hintText: 'اكتب ملاحظة...',
+                decoration: InputDecoration(
+                  hintText: l10n.addNote, // 'أضف ملاحظة...'
                   border: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                 ),
                 onChanged: (_) => setState(() {}),
               ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart'; // 👈 استيراد الترجمة
 
 import '../../widgets/auth/auth_scaffold.dart';
 import '../../widgets/auth/auth_text_field.dart';
@@ -27,17 +28,18 @@ class _CalmSignInPageState extends ConsumerState<CalmSignInPage> {
     super.dispose();
   }
 
-  String? _validateEmail(String? v) {
+  // استخدام نصوص الترجمة للتحقق
+  String? _validateEmail(String? v, AppLocalizations l10n) {
     final s = (v ?? '').trim();
-    if (s.isEmpty) return 'أدخل البريد الإلكتروني';
+    if (s.isEmpty) return l10n.fieldRequired;
     final ok = RegExp(r'^\S+@\S+\.\S+$').hasMatch(s);
-    if (!ok) return 'صيغة بريد غير صحيحة';
+    if (!ok) return 'Format Error'; // يفضل إضافة invalidEmail للترجمة
     return null;
   }
 
-  String? _validatePassword(String? v) {
+  String? _validatePassword(String? v, AppLocalizations l10n) {
     final s = (v ?? '');
-    if (s.length < 6) return 'كلمة السر لا تقل عن 6 محارف';
+    if (s.length < 6) return 'Min 6 chars'; // يفضل إضافة shortPassword للترجمة
     return null;
   }
 
@@ -46,15 +48,18 @@ class _CalmSignInPageState extends ConsumerState<CalmSignInPage> {
     setState(() => _loading = true);
     HapticFeedback.lightImpact();
 
+    // نحتاج الترجمة داخل الـ submit لرسائل الخطأ
+    final l10n = AppLocalizations.of(context)!;
+
     try {
       await ref
           .read(authControllerProvider.notifier)
           .signIn(_email.text.trim(), _password.text.trim());
-      // لا نوجّه يدويًا — MyApp يراقب الحالة وينقلك تلقائيًا
+      // لا نوجّه يدويًا — MyApp يراقب الحالة
     } on Exception catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('فشل تسجيل الدخول: $e')),
+        SnackBar(content: Text('${l10n.error}: $e')),
       );
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -64,26 +69,28 @@ class _CalmSignInPageState extends ConsumerState<CalmSignInPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!; // 👈 تعريف المتغير
 
     return AuthScaffold(
-      title: 'أهلًا بك 👋',
-      subtitle: 'سجّل الدخول لمتابعة تعقّب الوردية',
+      title: l10n.welcomeBack, // 'أهلاً بك 👋'
+      subtitle: l10n.signInToContinue, // 'سجّل الدخول لمتابعة...'
+      // ignore: sort_child_properties_last
       child: Form(
         key: _form,
         child: Column(
           children: [
             AuthTextField(
               controller: _email,
-              label: 'البريد الإلكتروني',
+              label: l10n.email, // 'البريد الإلكتروني'
               keyboard: TextInputType.emailAddress,
-              validator: _validateEmail,
+              validator: (v) => _validateEmail(v, l10n),
             ),
             const SizedBox(height: 12),
             AuthTextField(
               controller: _password,
-              label: 'كلمة السر',
+              label: l10n.password, // 'كلمة السر'
               isPassword: true,
-              validator: _validatePassword,
+              validator: (v) => _validatePassword(v, l10n),
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _submit(),
             ),
@@ -92,7 +99,9 @@ class _CalmSignInPageState extends ConsumerState<CalmSignInPage> {
               width: double.infinity,
               child: FilledButton.icon(
                 icon: const Icon(Icons.login),
-                label: _loading ? const Text('...') : const Text('تسجيل الدخول'),
+                label: _loading 
+                    ? const Text('...') 
+                    : Text(l10n.loginBtn), // 'تسجيل الدخول'
                 onPressed: _loading ? null : _submit,
               ),
             ),
@@ -100,10 +109,10 @@ class _CalmSignInPageState extends ConsumerState<CalmSignInPage> {
             TextButton(
               onPressed: () {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('استرجاع كلمة السر لاحقًا')),
+                  SnackBar(content: Text(l10n.recoverLater)), // 'استرجاع لاحقًا'
                 );
               },
-              child: const Text('نسيت كلمة السر؟'),
+              child: Text(l10n.forgotPassword), // 'نسيت كلمة السر؟'
             ),
           ],
         ),
@@ -111,7 +120,7 @@ class _CalmSignInPageState extends ConsumerState<CalmSignInPage> {
       footer: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text('أول مرة هنا؟', style: TextStyle(color: cs.onSurfaceVariant)),
+          Text(l10n.firstTimeHere, style: TextStyle(color: cs.onSurfaceVariant)), // 'أول مرة هنا؟'
           TextButton(
             onPressed: () {
               Navigator.push(
@@ -119,7 +128,7 @@ class _CalmSignInPageState extends ConsumerState<CalmSignInPage> {
                 MaterialPageRoute(builder: (_) => const FirstTimeSignupPage()),
               );
             },
-            child: const Text('اطلب الانضمام'),
+            child: Text(l10n.requestJoinBtn), // 'اطلب الانضمام'
           ),
         ],
       ),

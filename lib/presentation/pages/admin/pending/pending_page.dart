@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart'; // 👈 استيراد الترجمة
 import 'package:worker_tracker/domain/entities/user_doc.dart';
 import 'package:worker_tracker/presentation/providers/data_watch_providers.dart';
 import 'package:worker_tracker/presentation/providers/repository_providers.dart';
@@ -13,11 +14,12 @@ class AdminPendingPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pending = ref.watch(pendingUsersProvider);
     final usersRepo = ref.read(usersRepoProvider);
+    final l10n = AppLocalizations.of(context)!; // تعريف المترجم
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade50, // خلفية فاتحة عصرية
+      backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
-        title: const Text('طلبات التسجيل الجديدة'),
+        title: Text(l10n.pendingRequestsTitle), // 'طلبات التسجيل الجديدة'
         centerTitle: true,
         backgroundColor: Colors.white,
         elevation: 0,
@@ -31,26 +33,28 @@ class AdminPendingPage extends ConsumerWidget {
       body: pending.when(
         data: (list) {
           if (list.isEmpty) {
-            return _buildEmptyState();
+            return _buildEmptyState(l10n);
           }
           return ListView.builder(
             padding: const EdgeInsets.all(16),
             itemCount: list.length,
             itemBuilder: (_, i) => _PendingUserCard(
               user: list[i],
-              onApprove: () => _handleAction(context, () => usersRepo.approveUser(list[i].uid), 'تمت الموافقة بنجاح ✅'),
-              onReject: () => _handleAction(context, () => usersRepo.rejectUser(list[i].uid), 'تم رفض الطلب ❌'),
+              l10n: l10n, // تمرير الترجمة للكارت
+              onApprove: () => _handleAction(context, () => usersRepo.approveUser(list[i].uid), l10n.approveSuccess),
+              onReject: () => _handleAction(context, () => usersRepo.rejectUser(list[i].uid), l10n.rejectSuccess),
             ),
           );
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('حدث خطأ: $e')),
+        error: (e, _) => Center(child: Text('${l10n.error}: $e')),
       ),
     );
   }
 
-  // دالة مساعدة لمعالجة الأخطاء وعرض الرسائل
   Future<void> _handleAction(BuildContext context, Future<void> Function() action, String successMsg) async {
+    // نحتاج ترجمة رسالة الفشل أيضاً
+    final l10n = AppLocalizations.of(context)!;
     try {
       await action();
       if (context.mounted) {
@@ -65,13 +69,13 @@ class AdminPendingPage extends ConsumerWidget {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('فشل الإجراء: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text('${l10n.actionFailed}: $e'), backgroundColor: Colors.red),
         );
       }
     }
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(AppLocalizations l10n) {
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -79,7 +83,7 @@ class AdminPendingPage extends ConsumerWidget {
           Icon(Icons.person_search_rounded, size: 80, color: Colors.grey.shade300),
           const SizedBox(height: 16),
           Text(
-            'لا توجد طلبات معلقة حالياً',
+            l10n.noPendingRequests, // 'لا توجد طلبات'
             style: TextStyle(fontSize: 18, color: Colors.grey.shade500, fontWeight: FontWeight.bold),
           ),
         ],
@@ -92,17 +96,19 @@ class _PendingUserCard extends StatelessWidget {
   final UserDoc user;
   final VoidCallback onApprove;
   final VoidCallback onReject;
+  final AppLocalizations l10n;
 
   const _PendingUserCard({
     required this.user,
     required this.onApprove,
     required this.onReject,
+    required this.l10n,
   });
 
   @override
   Widget build(BuildContext context) {
     final name = '${user.firstName} ${user.lastName}'.trim();
-    final displayName = name.isEmpty ? 'مستخدم جديد' : name;
+    final displayName = name.isEmpty ? l10n.newUser : name; // 'مستخدم جديد'
     final theme = Theme.of(context);
 
     return Container(
@@ -120,12 +126,10 @@ class _PendingUserCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          // 1. معلومات المستخدم
           Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                // الأفاتار
                 Container(
                   width: 50,
                   height: 50,
@@ -145,7 +149,6 @@ class _PendingUserCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 16),
-                // الاسم والإيميل
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -180,12 +183,10 @@ class _PendingUserCard extends StatelessWidget {
 
           const Divider(height: 1, indent: 16, endIndent: 16),
 
-          // 2. أزرار التحكم
           Padding(
             padding: const EdgeInsets.all(8.0),
             child: Row(
               children: [
-                // زر الرفض
                 Expanded(
                   child: TextButton.icon(
                     onPressed: onReject,
@@ -195,11 +196,10 @@ class _PendingUserCard extends StatelessWidget {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                     icon: const Icon(Icons.close_rounded),
-                    label: const Text('رفض الطلب'),
+                    label: Text(l10n.rejectBtn), // 'رفض الطلب'
                   ),
                 ),
                 const SizedBox(width: 8),
-                // زر الموافقة
                 Expanded(
                   child: FilledButton.icon(
                     onPressed: onApprove,
@@ -209,7 +209,7 @@ class _PendingUserCard extends StatelessWidget {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                     icon: const Icon(Icons.check_rounded),
-                    label: const Text('موافقة'),
+                    label: Text(l10n.approveBtn), // 'موافقة'
                   ),
                 ),
               ],

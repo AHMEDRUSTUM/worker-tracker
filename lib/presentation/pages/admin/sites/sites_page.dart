@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:worker_tracker/presentation/widgets/empty_state.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart'; // 👈 استيراد الترجمة
+
 import '../../../../domain/entities/site.dart';
 import '../../../providers/repository_providers.dart';
 import '../../../providers/data_watch_providers.dart';
@@ -11,109 +12,210 @@ class SitesPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sitesAsync = ref.watch(sitesProvider);
-    final sitesRepo = ref.watch(sitesRepoProvider);
-    final cs = Theme.of(context).colorScheme;
+    final sitesAsync = ref.watch(sitesStreamProvider);
+    final sitesRepo = ref.read(sitesRepoProvider);
+    final l10n = AppLocalizations.of(context)!; // تعريف المترجم
 
     return Scaffold(
-      appBar: AppBar(title: const Text('المواقع')),
+      backgroundColor: Colors.grey.shade50,
+      appBar: AppBar(
+        title: Text(l10n.sitesTitle), // 'إدارة المواقع'
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        elevation: 0,
+        titleTextStyle: const TextStyle(
+          color: Colors.black87,
+          fontWeight: FontWeight.bold,
+          fontSize: 20,
+        ),
+        iconTheme: const IconThemeData(color: Colors.black87),
+      ),
       body: sitesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('خطأ: $e')),
+        error: (e, _) => Center(child: Text('${l10n.error}: $e')),
         data: (sites) {
           if (sites.isEmpty) {
-            return EmptyState(
-              icon: Icons.map_outlined,
-              title: 'لا مواقع بعد',
-              subtitle: 'اضغط على زر "إضافة موقع" لإضافة موقع عمل جديد وتحديد نصف قطره.',
-              action: FilledButton.icon(
-                icon: const Icon(Icons.add_location_alt),
-                label: const Text('إضافة موقع'),
-                onPressed: () async {
-                  final created = await Navigator.push<Site>(
-                    context,
-                    MaterialPageRoute(builder: (_) => const SiteFormPage()),
-                  );
-                  if (created != null) {
-                    await sitesRepo.createSite(created);
-                  }
-                },
-              ),
-            );
+            return _buildEmptyState(l10n);
           }
           return ListView.separated(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(16),
             itemCount: sites.length,
             separatorBuilder: (_, __) => const SizedBox(height: 12),
             itemBuilder: (_, i) {
-              final s = sites[i];
-              return Card(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: cs.primary.withOpacity(.12),
-                    foregroundColor: cs.primary,
-                    child: const Icon(Icons.place),
-                  ),
-                  title: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text(
-                    '(${s.lat.toStringAsFixed(5)}, ${s.lng.toStringAsFixed(5)}) • ${s.radiusMeters.toInt()}م',
-                    style: TextStyle(color: cs.onSurfaceVariant),
-                  ),
-                  trailing: Wrap(
-                    spacing: 8,
-                    children: [
-                      IconButton(
-                        tooltip: 'تعديل',
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () async {
-                          final updated = await Navigator.push<Site>(
-                            context,
-                            MaterialPageRoute(builder: (_) => SiteFormPage(initial: s)),
-                          );
-                          if (updated != null) {
-                            await sitesRepo.updateSite(updated);
-                          }
-                        },
-                      ),
-                      IconButton(
-                        tooltip: 'حذف',
-                        icon: Icon(Icons.delete_outline, color: cs.error),
-                        onPressed: () async {
-                          final ok = await showDialog<bool>(
-                            context: context,
-                            builder: (_) => AlertDialog(
-                              title: const Text('حذف الموقع؟'),
-                              content: Text('سيتم حذف "${s.name}". هل أنت متأكد؟'),
-                              actions: [
-                                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
-                                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('حذف')),
-                              ],
-                            ),
-                          );
-                          if (ok == true) await sitesRepo.deleteSite(s.id);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
+              return _SiteCard(
+                site: sites[i],
+                l10n: l10n,
+                onEdit: () => _navigateToForm(context, sites[i], sitesRepo),
+                onDelete: () => _deleteSite(context, sites[i], sitesRepo, l10n),
               );
             },
           );
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final created = await Navigator.push<Site>(
-            context,
-            MaterialPageRoute(builder: (_) => const SiteFormPage()),
-          );
-          if (created != null) {
-            await sitesRepo.createSite(created);
-          }
-        },
-        icon: const Icon(Icons.add_location_alt),
-        label: const Text('إضافة موقع'),
+        onPressed: () => _navigateToForm(context, null, sitesRepo),
+        backgroundColor: Colors.teal,
+        icon: const Icon(Icons.add_location_alt_rounded, color: Colors.white),
+        label: Text(l10n.addSite, style: const TextStyle(color: Colors.white)), // 'إضافة موقع'
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(AppLocalizations l10n) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.map_outlined, size: 80, color: Colors.grey.shade300),
+          const SizedBox(height: 16),
+          Text(
+            l10n.noData, // 'لا توجد بيانات'
+            style: TextStyle(fontSize: 18, color: Colors.grey.shade500),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _navigateToForm(BuildContext context, Site? site, dynamic repo) async {
+     final result = await Navigator.push<Site>(
+      context,
+      MaterialPageRoute(builder: (_) => SiteFormPage(initial: site)),
+    );
+    if (result != null) {
+      if (site == null) {
+        await repo.createSite(result);
+      } else {
+        await repo.updateSite(result);
+      }
+    }
+  }
+
+  Future<void> _deleteSite(BuildContext context, Site site, dynamic repo, AppLocalizations l10n) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('${l10n.delete}?'), // 'حذف؟'
+        content: Text(site.name),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            child: Text(l10n.delete),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await repo.deleteSite(site.id);
+    }
+  }
+}
+
+class _SiteCard extends StatelessWidget {
+  final Site site;
+  final AppLocalizations l10n;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _SiteCard({
+    required this.site,
+    required this.l10n,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            // الأيقونة
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.teal.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.location_city_rounded, color: Colors.teal),
+            ),
+            const SizedBox(width: 16),
+            
+            // المعلومات
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    site.name,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(Icons.radar, size: 14, color: Colors.grey.shade500),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${site.radiusMeters.toInt()} ${l10n.meter}', // 'X متر'
+                        style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                   Text(
+                    '(${site.lat.toStringAsFixed(4)}, ${site.lng.toStringAsFixed(4)})',
+                    style: TextStyle(color: Colors.grey.shade400, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            
+            // الأزرار
+            Row(
+              children: [
+                IconButton(
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_rounded, size: 20),
+                  color: Colors.blue,
+                  tooltip: l10n.edit,
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.blue.withOpacity(0.1),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_rounded, size: 20),
+                  color: Colors.red,
+                  tooltip: l10n.delete,
+                   style: IconButton.styleFrom(
+                    backgroundColor: Colors.red.withOpacity(0.1),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                   ),
+                ),
+              ],
+            )
+          ],
+        ),
       ),
     );
   }

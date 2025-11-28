@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart'; // 👈 استيراد الترجمة
 
 import '../../../providers/repository_providers.dart';
 import '../../../providers/data_watch_providers.dart';
@@ -15,6 +16,7 @@ class WorkersPage extends ConsumerWidget {
     final usersAsync = ref.watch(approvedWorkersUsersProvider);
     final workersAsync = ref.watch(workersStreamProvider);
     final sitesAsync = ref.watch(sitesStreamProvider);
+    final l10n = AppLocalizations.of(context)!; // تعريف المترجم
 
     // حالة التحميل
     if (usersAsync.isLoading || workersAsync.isLoading || sitesAsync.isLoading) {
@@ -31,7 +33,7 @@ class WorkersPage extends ConsumerWidget {
             children: [
               const Icon(Icons.error_outline, color: Colors.red, size: 48),
               const SizedBox(height: 16),
-              Text('حدث خطأ: $error', textAlign: TextAlign.center),
+              Text('${l10n.error}: $error', textAlign: TextAlign.center),
             ],
           ),
         ),
@@ -45,7 +47,7 @@ class WorkersPage extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
-        title: const Text('إدارة العمال'),
+        title: Text(l10n.workersManagement), // 'إدارة العمال'
         centerTitle: true,
         backgroundColor: Colors.white,
         elevation: 0,
@@ -62,8 +64,8 @@ class WorkersPage extends ConsumerWidget {
 }
 
 class _WorkersList extends ConsumerWidget {
-  final List<UserDoc> users; // approved workers from users collection
-  final List<Worker> workers; // workers documents
+  final List<UserDoc> users;
+  final List<Worker> workers;
   final List<Site> sites;
 
   const _WorkersList({
@@ -76,11 +78,12 @@ class _WorkersList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final workersById = {for (final w in workers) w.id: w};
     final sitesById = {for (final s in sites) s.id: s};
+    final l10n = AppLocalizations.of(context)!; // تعريف المترجم
 
     if (users.isEmpty) {
       return _buildEmptyState(
         icon: Icons.people_outline,
-        message: 'لا يوجد عمال موافَق عليهم بعد.',
+        message: l10n.noApprovedWorkers, // 'لا يوجد عمال...'
       );
     }
 
@@ -93,7 +96,7 @@ class _WorkersList extends ConsumerWidget {
         final existingWorker = workersById[u.uid];
         
         // جلب اسم الموقع
-        String siteName = '— غير معين';
+        String siteName = l10n.siteNotAssigned; // '— غير معين'
         bool hasSite = false;
         if (existingWorker != null) {
           final site = sitesById[existingWorker.siteId];
@@ -101,8 +104,7 @@ class _WorkersList extends ConsumerWidget {
             siteName = site.name;
             hasSite = true;
           } else if (existingWorker.siteId.isNotEmpty) {
-             // حالة نادرة: الموقع محذوف ولكن العامل مرتبط به
-             siteName = 'موقع غير معروف'; 
+             siteName = l10n.unknownSite; // 'موقع غير معروف'
           }
         }
 
@@ -110,15 +112,16 @@ class _WorkersList extends ConsumerWidget {
           user: u,
           siteName: siteName,
           hasSite: hasSite,
+          l10n: l10n, // تمرير الترجمة للكارت
           onAssignSite: () async {
             if (sites.isEmpty) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('لا توجد مواقع مسجلة. قم بإنشاء موقع أولاً.')),
+                SnackBar(content: Text(l10n.noSitesRegistered)),
               );
               return;
             }
 
-            final chosen = await _pickSite(context, sites, initial: existingWorker?.siteId);
+            final chosen = await _pickSite(context, sites, l10n, initial: existingWorker?.siteId);
             if (chosen == null) return;
 
             try {
@@ -126,7 +129,7 @@ class _WorkersList extends ConsumerWidget {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('تم تعيين "${chosen.name}" للعامل ${u.firstName}'),
+                    content: Text(l10n.assignSuccess(chosen.name, u.firstName)), // رسالة مترجمة مع متغيرات
                     backgroundColor: Colors.green,
                     behavior: SnackBarBehavior.floating,
                   ),
@@ -135,7 +138,7 @@ class _WorkersList extends ConsumerWidget {
             } catch (e) {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('فشل التعيين: $e'), backgroundColor: Colors.red),
+                  SnackBar(content: Text('${l10n.assignError}: $e'), backgroundColor: Colors.red),
                 );
               }
             }
@@ -161,20 +164,19 @@ class _WorkersList extends ConsumerWidget {
     );
   }
 
-  Future<Site?> _pickSite(BuildContext context, List<Site> sites, {String? initial}) async {
-    // تحديد القيمة المبدئية
+  Future<Site?> _pickSite(BuildContext context, List<Site> sites, AppLocalizations l10n, {String? initial}) async {
     Site selected = initial == null
         ? sites.first
         : sites.firstWhere((s) => s.id == initial, orElse: () => sites.first);
 
     return await showModalBottomSheet<Site>(
       context: context,
-      isScrollControlled: true, // للسماح بالحجم المرن
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return StatefulBuilder( // مهم جداً لتحديث الواجهة داخل الـ BottomSheet
+        return StatefulBuilder(
           builder: (context, setState) {
             return Padding(
               padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(context).viewInsets.bottom + 24),
@@ -190,10 +192,9 @@ class _WorkersList extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 20),
-                  const Text('تعيين موقع عمل', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  Text(l10n.selectSiteTitle, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)), // 'تعيين موقع'
                   const SizedBox(height: 16),
                   
-                  // قائمة المواقع كـ Dropdown محسنة
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     decoration: BoxDecoration(
@@ -221,7 +222,7 @@ class _WorkersList extends ConsumerWidget {
                              padding: const EdgeInsets.symmetric(vertical: 14),
                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
-                          child: const Text('إلغاء'),
+                          child: Text(l10n.cancelSelection), // 'إلغاء'
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -232,7 +233,7 @@ class _WorkersList extends ConsumerWidget {
                              padding: const EdgeInsets.symmetric(vertical: 14),
                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
-                          child: const Text('حفظ التعيين'),
+                          child: Text(l10n.saveAssignment), // 'حفظ'
                         ),
                       ),
                     ],
@@ -252,19 +253,22 @@ class _WorkerCard extends StatelessWidget {
   final String siteName;
   final bool hasSite;
   final VoidCallback onAssignSite;
+  final AppLocalizations l10n;
 
   const _WorkerCard({
     required this.user,
     required this.siteName,
     required this.hasSite,
     required this.onAssignSite,
+    required this.l10n,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final displayName = '${user.firstName} ${user.lastName}'.trim();
-    final jobTitle = user.jobTitle.isEmpty ? 'موظف' : user.jobTitle;
+    // استخدام نص افتراضي مترجم إذا كان المسمى فارغاً
+    final jobTitle = user.jobTitle.isEmpty ? l10n.fieldWorker : user.jobTitle; 
 
     return Container(
       decoration: BoxDecoration(
@@ -284,7 +288,6 @@ class _WorkerCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                // الأفاتار
                 CircleAvatar(
                   radius: 24,
                   backgroundColor: theme.colorScheme.primaryContainer,
@@ -298,7 +301,6 @@ class _WorkerCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 16),
-                // البيانات النصية
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -315,17 +317,15 @@ class _WorkerCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                // زر التعديل المصغر
                 IconButton(
                   onPressed: onAssignSite,
                   icon: const Icon(Icons.edit_location_alt_outlined),
                   color: theme.colorScheme.primary,
-                  tooltip: 'تغيير الموقع',
+                  tooltip: l10n.changeSite, // 'تغيير الموقع'
                 )
               ],
             ),
             const Divider(height: 24),
-            // قسم الموقع
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -338,12 +338,11 @@ class _WorkerCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      'موقع العمل الحالي:', 
+                      l10n.currentWorkSite, // 'موقع العمل الحالي:'
                       style: TextStyle(fontSize: 13, color: Colors.grey.shade600)
                     ),
                   ],
                 ),
-                // شارة الموقع
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(

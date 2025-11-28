@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:worker_tracker/core/utils/time_utils.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart'; // 👈 استيراد الترجمة
 
+import 'package:worker_tracker/core/utils/time_utils.dart';
 import '../../../providers/data_watch_providers.dart';
 import '../../../providers/reports_providers.dart';
 import '../../../../domain/repositories/reports_repository.dart';
@@ -20,7 +21,7 @@ class AdminReportsPage extends ConsumerStatefulWidget {
 }
 
 class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
-  DateTime _from = DateTime.now().subtract(const Duration(days: 7)); 
+  DateTime _from = DateTime.now().subtract(const Duration(days: 7));
   DateTime _to = DateTime.now();
   String? _workerId;
 
@@ -50,6 +51,7 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
   }
 
   Future<void> _exportCsv(List<DailyReport> list, Map<String, String> workerNames) async {
+    // العناوين بالإنجليزية دائماً في ملف الـ CSV لضمان التوافق
     final headers = ['Worker Name', 'Date', 'Effective Time', 'Seconds', 'Sessions Count'];
     final rows = <List<String>>[];
     for (final r in list) {
@@ -94,11 +96,12 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
       workerId: _workerId,
     );
     final reportsA = ref.watch(adminReportsProvider(query));
+    final l10n = AppLocalizations.of(context)!; // تعريف المترجم
 
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
-        title: const Text('التقارير والإحصائيات'),
+        title: Text(l10n.reportsPageTitle), // 'التقارير والإحصائيات'
         centerTitle: true,
         backgroundColor: Colors.white,
         elevation: 0,
@@ -135,7 +138,7 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            '${DateFormat('yyyy-MM-dd').format(_from)}   إلى   ${DateFormat('yyyy-MM-dd').format(_to)}',
+                            '${DateFormat('yyyy-MM-dd').format(_from)}   ↔   ${DateFormat('yyyy-MM-dd').format(_to)}',
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
@@ -149,7 +152,7 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
                 // اختيار العامل
                 usersA.when(
                   loading: () => const LinearProgressIndicator(),
-                  error: (e, _) => Text('خطأ: $e', style: const TextStyle(color: Colors.red)),
+                  error: (e, _) => Text('${l10n.error}: $e', style: const TextStyle(color: Colors.red)),
                   data: (users) {
                     return Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -161,10 +164,10 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
                         child: DropdownButton<String?>(
                           value: _workerId,
                           isExpanded: true,
-                          hint: const Text('تصفية حسب العامل'),
+                          hint: Text(l10n.filterByWorker), // 'تصفية حسب العامل'
                           icon: const Icon(Icons.person_search_outlined),
                           items: [
-                            const DropdownMenuItem(value: null, child: Text('عرض الكل')),
+                            DropdownMenuItem(value: null, child: Text(l10n.showAll)), // 'عرض الكل'
                             ...users.map((u) => DropdownMenuItem(
                                   value: u.uid,
                                   child: Text('${u.firstName} ${u.lastName}'),
@@ -184,7 +187,7 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
           Expanded(
             child: reportsA.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('خطأ: $e')),
+              error: (e, _) => Center(child: Text('${l10n.error}: $e')),
               data: (list) {
                 final totalSec = list.fold<int>(0, (s, r) => s + r.effectiveSeconds);
                 
@@ -196,14 +199,15 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
                 );
 
                 if (list.isEmpty) {
-                  return _buildEmptyState();
+                  return _buildEmptyState(l10n);
                 }
 
                 return Column(
                   children: [
                     _SummaryBar(
                       totalSeconds: totalSec, 
-                      onExport: () => _exportCsv(list, usersMap)
+                      onExport: () => _exportCsv(list, usersMap),
+                      l10n: l10n,
                     ),
                     
                     Expanded(
@@ -213,7 +217,7 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
                         separatorBuilder: (_, __) => const SizedBox(height: 12),
                         itemBuilder: (_, i) {
                           final r = list[i];
-                          final name = usersMap[r.workerId] ?? 'معرف: ${r.workerId.substring(0, 4)}...';
+                          final name = usersMap[r.workerId] ?? '${l10n.workerIdPrefix}: ${r.workerId.substring(0, 4)}...';
                           
                           final y = r.yyyymmdd ~/ 10000;
                           final m = (r.yyyymmdd % 10000) ~/ 100;
@@ -224,6 +228,7 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
                             report: r,
                             workerName: name,
                             date: date,
+                            l10n: l10n, // تمرير الترجمة
                           );
                         },
                       ),
@@ -238,7 +243,7 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(AppLocalizations l10n) {
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -246,7 +251,7 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
           Icon(Icons.bar_chart_rounded, size: 80, color: Colors.grey.shade300),
           const SizedBox(height: 16),
           Text(
-            'لا توجد بيانات للفترة المحددة',
+            l10n.noData, // 'لا توجد بيانات'
             style: TextStyle(fontSize: 18, color: Colors.grey.shade500),
           ),
         ],
@@ -262,8 +267,9 @@ class _AdminReportsPageState extends ConsumerState<AdminReportsPage> {
 class _SummaryBar extends StatelessWidget {
   final int totalSeconds;
   final VoidCallback onExport;
+  final AppLocalizations l10n;
 
-  const _SummaryBar({required this.totalSeconds, required this.onExport});
+  const _SummaryBar({required this.totalSeconds, required this.onExport, required this.l10n});
 
   @override
   Widget build(BuildContext context) {
@@ -275,7 +281,7 @@ class _SummaryBar extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('إجمالي الساعات', style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+              Text(l10n.totalHours, style: const TextStyle(fontSize: 12, color: Colors.blueGrey)),
               const SizedBox(height: 4),
               Text(
                 TimeUtils.formatHmFromSeconds(totalSeconds),
@@ -293,7 +299,7 @@ class _SummaryBar extends StatelessWidget {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             icon: const Icon(Icons.download_rounded, size: 18),
-            label: const Text('تصدير CSV'),
+            label: Text(l10n.exportCsv), // 'تصدير CSV'
           ),
         ],
       ),
@@ -305,16 +311,20 @@ class _ReportCard extends StatelessWidget {
   final DailyReport report;
   final String workerName;
   final DateTime date;
+  final AppLocalizations l10n;
 
   const _ReportCard({
     required this.report,
     required this.workerName,
     required this.date,
+    required this.l10n,
   });
 
   @override
   Widget build(BuildContext context) {
-    final dateStr = DateFormat('yyyy-MM-dd').format(date); 
+    // تنسيق التاريخ حسب لغة الجهاز
+    final localeCode = Localizations.localeOf(context).languageCode;
+    final dateStr = DateFormat('yyyy-MM-dd', localeCode).format(date);
     
     return Container(
       decoration: BoxDecoration(
@@ -328,7 +338,6 @@ class _ReportCard extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            // 1. أيقونة التاريخ
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
@@ -338,11 +347,11 @@ class _ReportCard extends StatelessWidget {
               child: Column(
                 children: [
                   Text(
-                    DateFormat('d').format(date),
+                    DateFormat('d', localeCode).format(date),
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   Text(
-                    DateFormat('MMM').format(date),
+                    DateFormat('MMM', localeCode).format(date),
                     style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                   ),
                 ],
@@ -350,7 +359,6 @@ class _ReportCard extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             
-            // 2. التفاصيل (مع Wrap لمنع Overflow)
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -380,7 +388,8 @@ class _ReportCard extends StatelessWidget {
                         children: [
                           Icon(Icons.refresh, size: 12, color: Colors.grey.shade500),
                           const SizedBox(width: 4),
-                          Text('${report.sessionsCount} جلسات', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                          // '4 جلسات'
+                          Text('${report.sessionsCount} ${l10n.sessionsCount}', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
                         ],
                       ),
                     ],
@@ -389,7 +398,6 @@ class _ReportCard extends StatelessWidget {
               ),
             ),
 
-            // 3. الوقت
             const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),

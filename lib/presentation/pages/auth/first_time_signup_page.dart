@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart'; // 👈 استيراد الترجمة
 
 import '../../widgets/auth/auth_scaffold.dart';
 import '../../widgets/auth/auth_text_field.dart';
@@ -35,36 +36,26 @@ class _FirstTimeSignupPageState extends ConsumerState<FirstTimeSignupPage> {
     super.dispose();
   }
 
-  String? _req(String? v, String label) {
-    if ((v ?? '').trim().isEmpty) return 'أدخل $label';
-    return null;
-  }
-
-  String? _validateEmail(String? v) {
-    final s = (v ?? '').trim();
-    if (s.isEmpty) return 'أدخل البريد الإلكتروني';
-    final ok = RegExp(r'^\S+@\S+\.\S+$').hasMatch(s);
-    if (!ok) return 'صيغة بريد غير صحيحة';
-    return null;
-  }
-
-  String? _validatePassword(String? v) {
-    final s = (v ?? '');
-    if (s.length < 6) return 'كلمة السر لا تقل عن 6 محارف';
+  // تم تعديل هذه الدالة لتأخذ نص الخطأ المترجم
+  String? _req(String? v, String errorMsg) {
+    if ((v ?? '').trim().isEmpty) return errorMsg;
     return null;
   }
 
   Future<void> _submit() async {
+    final l10n = AppLocalizations.of(context)!; // الوصول للترجمة داخل الدالة
+
     if (!_accepted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('يرجى قبول الشروط أولًا.')),
+        SnackBar(content: Text(l10n.termsError)), // 'يرجى قبول الشروط'
       );
       return;
     }
     if (!_form.currentState!.validate()) return;
+    
     if (_pass.text != _pass2.text) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('كلمتا السر غير متطابقتين')),
+        SnackBar(content: Text(l10n.passMismatch)), // 'غير متطابقتين'
       );
       return;
     }
@@ -82,15 +73,16 @@ class _FirstTimeSignupPageState extends ConsumerState<FirstTimeSignupPage> {
           );
 
       if (!mounted) return;
+      
       showDialog(
         context: context,
         builder: (_) => AlertDialog(
-          title: const Text('تم إرسال الطلب'),
-          content: const Text('حسابك الآن بانتظار موافقة الأدمن.\nيمكنك محاولة تسجيل الدخول لاحقًا.'),
+          title: Text(l10n.requestSent), // 'تم الإرسال'
+          content: Text(l10n.requestSentMsg), // 'بانتظار الموافقة...'
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('حسنًا'),
+              child: Text(l10n.ok), // 'حسناً'
             ),
           ],
         ),
@@ -98,7 +90,7 @@ class _FirstTimeSignupPageState extends ConsumerState<FirstTimeSignupPage> {
     } on Exception catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تعذّر إنشاء الحساب: $e')),
+        SnackBar(content: Text('${l10n.error}: $e')),
       );
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -108,10 +100,12 @@ class _FirstTimeSignupPageState extends ConsumerState<FirstTimeSignupPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!; // تعريف المتغير
 
     return AuthScaffold(
-      title: 'طلب انضمام',
-      subtitle: 'املأ بياناتك لإرسال طلبك إلى الأدمن',
+      title: l10n.signupTitle, // 'طلب انضمام'
+      subtitle: l10n.signupSubtitle, // 'املأ بياناتك...'
+      // ignore: sort_child_properties_last
       child: Form(
         key: _form,
         child: Column(
@@ -121,16 +115,16 @@ class _FirstTimeSignupPageState extends ConsumerState<FirstTimeSignupPage> {
                 Expanded(
                   child: AuthTextField(
                     controller: _first,
-                    label: 'الاسم',
-                    validator: (v) => _req(v, 'الاسم'),
+                    label: l10n.firstName, // 'الاسم'
+                    validator: (v) => _req(v, l10n.fieldRequired),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: AuthTextField(
                     controller: _last,
-                    label: 'الكنية',
-                    validator: (v) => _req(v, 'الكنية'),
+                    label: l10n.lastName, // 'الكنية'
+                    validator: (v) => _req(v, l10n.fieldRequired),
                   ),
                 ),
               ],
@@ -138,29 +132,44 @@ class _FirstTimeSignupPageState extends ConsumerState<FirstTimeSignupPage> {
             const SizedBox(height: 12),
             AuthTextField(
               controller: _email,
-              label: 'البريد الإلكتروني',
+              label: l10n.email, // 'البريد'
               keyboard: TextInputType.emailAddress,
-              validator: _validateEmail,
+              validator: (v) {
+                final s = (v ?? '').trim();
+                if (s.isEmpty) return l10n.fieldRequired;
+                // يفضل إضافة invalidEmail في ARB إذا لم تكن موجودة واستخدامها هنا
+                if (!RegExp(r'^\S+@\S+\.\S+$').hasMatch(s)) return 'Format Error'; 
+                return null;
+              },
             ),
             const SizedBox(height: 12),
             AuthTextField(
               controller: _job,
-              label: 'المسمّى الوظيفي',
-              validator: (v) => _req(v, 'المسمّى'),
+              label: l10n.jobTitle, // 'المسمى الوظيفي'
+              validator: (v) => _req(v, l10n.fieldRequired),
             ),
             const SizedBox(height: 12),
             AuthTextField(
               controller: _pass,
-              label: 'كلمة السر',
+              label: l10n.password, // 'كلمة السر'
               isPassword: true,
-              validator: _validatePassword,
+              validator: (v) {
+                 final s = (v ?? '');
+                 // يفضل استخدام l10n.shortPassword
+                 if (s.length < 6) return 'Min 6 chars'; 
+                 return null;
+              },
             ),
             const SizedBox(height: 12),
             AuthTextField(
               controller: _pass2,
-              label: 'تأكيد كلمة السر',
+              label: l10n.confirmPassword, // 'تأكيد كلمة السر'
               isPassword: true,
-              validator: _validatePassword,
+              validator: (v) {
+                 final s = (v ?? '');
+                 if (s.length < 6) return 'Min 6 chars';
+                 return null;
+              },
             ),
             const SizedBox(height: 8),
             Row(
@@ -171,8 +180,8 @@ class _FirstTimeSignupPageState extends ConsumerState<FirstTimeSignupPage> {
                 ),
                 Expanded(
                   child: Text(
-                    'أوافق على سياسة الاستخدام وحفظ الموقع أثناء الوردية.',
-                    style: TextStyle(color: cs.onSurfaceVariant),
+                    l10n.agreePolicy, // 'أوافق على السياسة...'
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
                   ),
                 ),
               ],
@@ -182,7 +191,9 @@ class _FirstTimeSignupPageState extends ConsumerState<FirstTimeSignupPage> {
               width: double.infinity,
               child: FilledButton.icon(
                 icon: const Icon(Icons.send),
-                label: _loading ? const Text('...') : const Text('إرسال الطلب'),
+                label: _loading 
+                    ? const Text('...') 
+                    : Text(l10n.sendRequest), // 'إرسال الطلب'
                 onPressed: _loading ? null : _submit,
               ),
             ),
@@ -192,10 +203,10 @@ class _FirstTimeSignupPageState extends ConsumerState<FirstTimeSignupPage> {
       footer: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text('لديك حساب؟', style: TextStyle(color: cs.onSurfaceVariant)),
+          Text(l10n.haveAccount, style: TextStyle(color: cs.onSurfaceVariant)), // 'لديك حساب؟'
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('العودة لتسجيل الدخول'),
+            child: Text(l10n.backToLogin), // 'العودة'
           ),
         ],
       ),

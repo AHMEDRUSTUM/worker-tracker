@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart'; // 1. استيراد الترجمة
 
-import '../../providers/fake_auth_provider.dart'; // يحتوي authControllerProvider
+import '../../providers/fake_auth_provider.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -40,8 +41,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    // 2. تعريف متغير الترجمة
+    final l10n = AppLocalizations.of(context)!;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('تسجيل الدخول')),
+      appBar: AppBar(title: Text(l10n.loginTitle)), // 'تسجيل الدخول'
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Form(
@@ -51,11 +55,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               TextFormField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: 'البريد الإلكتروني'),
+                decoration: InputDecoration(labelText: l10n.email), // 'البريد الإلكتروني'
                 validator: (v) {
                   final s = (v ?? '').trim();
-                  if (s.isEmpty) return 'أدخل البريد';
-                  if (!RegExp(r'^\S+@\S+\.\S+$').hasMatch(s)) return 'صيغة غير صحيحة';
+                  // تأكد أنك أضفت fieldRequired و invalidEmail لملفات .arb
+                  if (s.isEmpty) return 'أدخل البريد'; 
+                  if (!RegExp(r'^\S+@\S+\.\S+$').hasMatch(s)) return 'صيغة خاطئة';
                   return null;
                 },
               ),
@@ -63,8 +68,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               TextFormField(
                 controller: _pass,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'كلمة السر'),
-                validator: (v) => (v ?? '').length < 6 ? 'لا تقل عن 6 محارف' : null,
+                decoration: InputDecoration(labelText: l10n.password), // 'كلمة السر'
+                validator: (v) => (v ?? '').length < 6 ? 'قصيرة جداً' : null,
                 onFieldSubmitted: (_) => _submit(),
               ),
               const SizedBox(height: 16),
@@ -72,7 +77,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: _loading ? null : _submit,
-                  child: Text(_loading ? '...' : 'دخول'),
+                  child: Text(_loading ? '...' : l10n.loginBtn), // 'دخول'
                 ),
               ),
             ],

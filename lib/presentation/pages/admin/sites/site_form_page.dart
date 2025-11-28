@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_gen/gen_l10n/app_localizations.dart'; // 👈 استيراد الترجمة
+
 import '../../../../domain/entities/site.dart';
 
 class SiteFormPage extends StatefulWidget {
@@ -35,7 +37,7 @@ class _SiteFormPageState extends State<SiteFormPage> {
 
   LatLng _initialCamera() {
     if (_marker != null) return _marker!;
-    // موقع افتراضي بسيط
+    // موقع افتراضي (دمشق/سوريا كمثال أو أي مكان)
     return const LatLng(33.5100, 36.2800);
   }
 
@@ -48,13 +50,18 @@ class _SiteFormPageState extends State<SiteFormPage> {
   }
 
   void _save() {
+    final l10n = AppLocalizations.of(context)!;
     final name = _name.text.trim();
     final lat = double.tryParse(_lat.text.trim());
     final lng = double.tryParse(_lng.text.trim());
+    
     if (name.isEmpty || lat == null || lng == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل اسمًا وإحداثيات صحيحة.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.invalidSiteForm)), // 'أدخل بيانات صحيحة'
+      );
       return;
     }
+    
     final id = widget.initial?.id ?? 'site-${DateTime.now().millisecondsSinceEpoch}-${Random().nextInt(9999)}';
     final s = Site(id: id, name: name, lat: lat, lng: lng, radiusMeters: _radius);
     Navigator.pop(context, s);
@@ -62,8 +69,10 @@ class _SiteFormPageState extends State<SiteFormPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!; // تعريف المترجم
     final markers = <Marker>{};
     final circles = <Circle>{};
+    
     if (_marker != null) {
       markers.add(Marker(markerId: const MarkerId('m'), position: _marker!));
       circles.add(Circle(
@@ -77,35 +86,54 @@ class _SiteFormPageState extends State<SiteFormPage> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.initial == null ? 'إضافة موقع' : 'تعديل موقع')),
+      appBar: AppBar(
+        // 'إضافة موقع' أو 'تعديل موقع'
+        title: Text(widget.initial == null ? l10n.addSite : l10n.editSiteTitle),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم الموقع')),
+          TextField(
+            controller: _name,
+            decoration: InputDecoration(labelText: l10n.siteName), // 'اسم الموقع'
+          ),
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: TextField(controller: _lat, decoration: const InputDecoration(labelText: 'Latitude'), keyboardType: TextInputType.number)),
+              Expanded(
+                child: TextField(
+                  controller: _lat,
+                  decoration: InputDecoration(labelText: l10n.latitude), // 'Latitude'
+                  keyboardType: TextInputType.number,
+                ),
+              ),
               const SizedBox(width: 12),
-              Expanded(child: TextField(controller: _lng, decoration: const InputDecoration(labelText: 'Longitude'), keyboardType: TextInputType.number)),
+              Expanded(
+                child: TextField(
+                  controller: _lng,
+                  decoration: InputDecoration(labelText: l10n.longitude), // 'Longitude'
+                  keyboardType: TextInputType.number,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              const Text('نصف القطر:'),
+              Text(l10n.radiusLabel), // 'نصف القطر:'
               Expanded(
                 child: Slider(
                   min: 50, max: 300, divisions: 10,
                   value: _radius,
-                  label: '${_radius.toInt()}م',
+                  label: '${_radius.toInt()} ${l10n.meter}', // 'X متر'
                   onChanged: (v) => setState(() => _radius = v),
                 ),
               ),
-              Text('${_radius.toInt()}م'),
+              Text('${_radius.toInt()}${l10n.meter}'),
             ],
           ),
           const SizedBox(height: 8),
+          // مساحة الخريطة
           SizedBox(
             height: 300,
             child: GoogleMap(
@@ -119,7 +147,10 @@ class _SiteFormPageState extends State<SiteFormPage> {
             ),
           ),
           const SizedBox(height: 12),
-          FilledButton(onPressed: _save, child: const Text('حفظ')),
+          FilledButton(
+            onPressed: _save,
+            child: Text(l10n.save), // 'حفظ'
+          ),
         ],
       ),
     );

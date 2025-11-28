@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' as intl; // لتنسيق التواريخ بشكل احترافي
+import 'package:intl/intl.dart' as intl; 
+import 'package:flutter_gen/gen_l10n/app_localizations.dart'; // 👈 استيراد الترجمة
 
 import '../../../core/utils/time_utils.dart';
 import '../../../domain/entities/session.dart';
@@ -12,79 +13,69 @@ class WorkerSessionsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // 1. الحصول على هوية العامل بشكل متزامن إذا أمكن
     final authState = ref.watch(authControllerProvider);
-    
-    // إذا لم يكن هناك مستخدم مسجل، نعرض شاشة فارغة أو تحميل
+    final l10n = AppLocalizations.of(context)!; // تعريف المترجم
+
     if (authState == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final workerId = authState.workerId ?? authState.uid;
-
-    // 2. مراقبة الجلسات
     final sessionsAsync = ref.watch(sessionsByWorkerProvider(workerId));
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade50, // خلفية فاتحة عصرية
+      backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
-        title: const Text('سجل الحضور والانصراف'),
+        title: Text(l10n.attendanceHistory), // 'سجل الحضور'
         centerTitle: true,
         backgroundColor: Colors.white,
         elevation: 0,
         titleTextStyle: const TextStyle(
-            color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 20),
+          color: Colors.black87,
+          fontWeight: FontWeight.bold,
+          fontSize: 20,
+        ),
         iconTheme: const IconThemeData(color: Colors.black87),
       ),
       body: sessionsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('حدث خطأ: $e')),
+        error: (e, _) => Center(child: Text('${l10n.error}: $e')),
         data: (originalSessions) {
           if (originalSessions.isEmpty) {
-            return _buildEmptyState();
+            return _buildEmptyState(l10n);
           }
 
-          // 3. معالجة البيانات (Business Logic)
-          // نقوم بإنشاء نسخة لترتيبها حتى لا نعدل القائمة الأصلية
           final sessions = List<Session>.of(originalSessions)
             ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
 
-          // حساب الإجماليات
           final now = DateTime.now();
           final todaySeconds = sessions
               .where((s) => _isSameDay(s.startedAt, now))
               .fold<int>(0, (sum, s) => sum + s.effectiveSeconds);
 
           final weekSeconds = sessions
-              .where((s) =>
-                  s.startedAt.isAfter(now.subtract(const Duration(days: 7))))
+              .where((s) => s.startedAt.isAfter(now.subtract(const Duration(days: 7))))
               .fold<int>(0, (sum, s) => sum + s.effectiveSeconds);
 
-          // تجميع الجلسات حسب اليوم للعرض (Grouping)
           final groupedSessions = _groupSessionsByDate(sessions);
 
           return CustomScrollView(
             slivers: [
-              // قسم الإحصائيات العلوية
               SliverToBoxAdapter(
                 child: _StatsHeader(
                   todaySeconds: todaySeconds,
                   weekSeconds: weekSeconds,
+                  l10n: l10n, // تمرير الترجمة
                 ),
               ),
-              
-              // عرض القائمة مجمعة حسب التاريخ
               SliverPadding(
                 padding: const EdgeInsets.only(bottom: 20),
                 sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final dateKey = groupedSessions.keys.elementAt(index);
-                      final daySessions = groupedSessions[dateKey]!;
-                      return _DaySection(date: dateKey, sessions: daySessions);
-                    },
-                    childCount: groupedSessions.length,
-                  ),
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final dateKey = groupedSessions.keys.elementAt(index);
+                    final daySessions = groupedSessions[dateKey]!;
+                    return _DaySection(date: dateKey, sessions: daySessions, l10n: l10n);
+                  }, childCount: groupedSessions.length),
                 ),
               ),
             ],
@@ -94,12 +85,10 @@ class WorkerSessionsPage extends ConsumerWidget {
     );
   }
 
-  // دالة مساعدة لمقارنة الأيام
   bool _isSameDay(DateTime a, DateTime b) {
     return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
-  // تجميع الجلسات في Map حسب التاريخ (بدون الوقت)
   Map<DateTime, List<Session>> _groupSessionsByDate(List<Session> sessions) {
     final Map<DateTime, List<Session>> groups = {};
     for (var s in sessions) {
@@ -110,7 +99,7 @@ class WorkerSessionsPage extends ConsumerWidget {
     return groups;
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(AppLocalizations l10n) {
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -118,7 +107,7 @@ class WorkerSessionsPage extends ConsumerWidget {
           Icon(Icons.history_toggle_off, size: 80, color: Colors.grey.shade300),
           const SizedBox(height: 16),
           Text(
-            'لا يوجد سجل حضور بعد',
+            l10n.noHistory, // 'لا يوجد سجل'
             style: TextStyle(fontSize: 18, color: Colors.grey.shade600),
           ),
         ],
@@ -128,14 +117,15 @@ class WorkerSessionsPage extends ConsumerWidget {
 }
 
 // -----------------------------------------------------------------------------
-// Widgets Components (مكونات الواجهة)
+// Widgets Components
 // -----------------------------------------------------------------------------
 
 class _StatsHeader extends StatelessWidget {
   final int todaySeconds;
   final int weekSeconds;
+  final AppLocalizations l10n;
 
-  const _StatsHeader({required this.todaySeconds, required this.weekSeconds});
+  const _StatsHeader({required this.todaySeconds, required this.weekSeconds, required this.l10n});
 
   @override
   Widget build(BuildContext context) {
@@ -146,16 +136,17 @@ class _StatsHeader extends StatelessWidget {
         color: Colors.white,
         boxShadow: [
           BoxShadow(
-              color: Colors.black.withOpacity(0.03),
-              offset: const Offset(0, 4),
-              blurRadius: 10),
+            color: Colors.black.withOpacity(0.03),
+            offset: const Offset(0, 4),
+            blurRadius: 10,
+          ),
         ],
       ),
       child: Row(
         children: [
           Expanded(
             child: _StatCard(
-              label: 'ساعات اليوم',
+              label: l10n.todayStats, // 'ساعات اليوم'
               value: TimeUtils.formatHmFromSeconds(todaySeconds),
               icon: Icons.today,
               color: Colors.teal,
@@ -164,7 +155,7 @@ class _StatsHeader extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: _StatCard(
-              label: 'آخر 7 أيام',
+              label: l10n.last7Days, // 'آخر 7 أيام'
               value: TimeUtils.formatHmFromSeconds(weekSeconds),
               icon: Icons.date_range,
               color: Colors.indigo,
@@ -205,9 +196,13 @@ class _StatCard extends StatelessWidget {
             children: [
               Icon(icon, size: 20, color: color.shade700),
               const SizedBox(width: 8),
-              Text(label,
-                  style: TextStyle(
-                      color: color.shade800, fontWeight: FontWeight.w500)),
+              Text(
+                label,
+                style: TextStyle(
+                  color: color.shade800,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -228,13 +223,15 @@ class _StatCard extends StatelessWidget {
 class _DaySection extends StatelessWidget {
   final DateTime date;
   final List<Session> sessions;
+  final AppLocalizations l10n;
 
-  const _DaySection({required this.date, required this.sessions});
+  const _DaySection({required this.date, required this.sessions, required this.l10n});
 
   @override
   Widget build(BuildContext context) {
-    // تنسيق التاريخ (مثال: الاثنين، 27 نوفمبر)
-    final dateStr = intl.DateFormat.yMMMMEEEEd('ar').format(date);
+    // 👈 تحديد لغة التاريخ ديناميكياً (ar أو tr)
+    final localeCode = Localizations.localeOf(context).languageCode;
+    final dateStr = intl.DateFormat.yMMMMEEEEd(localeCode).format(date);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -250,7 +247,7 @@ class _DaySection extends StatelessWidget {
             ),
           ),
         ),
-        ...sessions.map((s) => _SessionCard(s: s)),
+        ...sessions.map((s) => _SessionCard(s: s, l10n: l10n)),
       ],
     );
   }
@@ -258,15 +255,17 @@ class _DaySection extends StatelessWidget {
 
 class _SessionCard extends StatelessWidget {
   final Session s;
-  const _SessionCard({required this.s});
+  final AppLocalizations l10n;
+  const _SessionCard({required this.s, required this.l10n});
 
   @override
   Widget build(BuildContext context) {
     final isOngoing = s.endedAt == null;
     final duration = TimeUtils.formatHmFromSeconds(s.effectiveSeconds);
-    
-    // تنسيق الوقت (مثال: 08:30 AM)
-    final timeFormat = intl.DateFormat.jm('ar'); 
+
+    // تنسيق الوقت حسب اللغة أيضاً
+    final localeCode = Localizations.localeOf(context).languageCode;
+    final timeFormat = intl.DateFormat.jm(localeCode);
     final startStr = timeFormat.format(s.startedAt);
     final endStr = s.endedAt != null ? timeFormat.format(s.endedAt!) : '—';
 
@@ -286,7 +285,6 @@ class _SessionCard extends StatelessWidget {
       child: IntrinsicHeight(
         child: Row(
           children: [
-            // الشريط الجانبي الملون
             Container(
               width: 6,
               decoration: BoxDecoration(
@@ -305,21 +303,18 @@ class _SessionCard extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        // وقت البدء والانتهاء
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _buildTimeRow(Icons.login, 'دخول', startStr),
+                            _buildTimeRow(Icons.login, l10n.checkIn, startStr), // 'دخول'
                             const SizedBox(height: 8),
-                            _buildTimeRow(Icons.logout, 'خروج', endStr),
+                            _buildTimeRow(Icons.logout, l10n.checkOut, endStr), // 'خروج'
                           ],
                         ),
-                        
-                        // مدة الجلسة والحالة
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                             Text(
+                            Text(
                               duration,
                               style: const TextStyle(
                                 fontSize: 18,
@@ -338,7 +333,7 @@ class _SessionCard extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
-                                isOngoing ? 'جارية الان' : 'مكتملة',
+                                isOngoing ? l10n.statusOngoing : l10n.statusCompleted,
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: isOngoing
@@ -367,7 +362,7 @@ class _SessionCard extends StatelessWidget {
         Icon(icon, size: 16, color: Colors.grey.shade400),
         const SizedBox(width: 6),
         Text(
-          time,
+          time, // label هنا غير مستخدم في التصميم الحالي لكن يمكن إضافته
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w500,
